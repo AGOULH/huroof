@@ -179,6 +179,7 @@
   .rev-row .rc{flex:1;}
   .rev-row .rc .ct{font-weight:800; font-size:15px;}
   .rev-row .rc .ans{font-weight:700; color:var(--muted); font-size:15px;}
+  .rev-row .rc .ex{font-weight:700; color:var(--green-d); font-size:14px;}
   .rev-row .mark{font-size:24px;}
   .res-actions{margin-top:16px; display:flex; flex-direction:column; gap:12px;}
   .room-code{background:#fff; border-radius:26px; padding:18px; box-shadow:var(--shadow); text-align:center; margin-top:6px;}
@@ -224,10 +225,10 @@
       </div>
       <div class="rules-body" id="rulesBody">
         <ul>
-          <li>نختار <b>حرف</b> عشوائي، واكتب كلمة تبدأ به لكل خانة.</li>
-          <li>عندك <b>وقت</b> لكل خانة، وبعدها ننتقل للي بعدها.</li>
+          <li>يطلع لك حرف، واكتب كلمة تبدأ به في كل خانة.</li>
+          <li>عندك ٣٠ ثانية لكل خانة إذا لعبت لحالك.</li>
           <li>كل إجابة صحيحة = ⭐ + ١٠ نقاط.</li>
-          <li><b>تحدي الأصدقاء:</b> العبوا نفس الحرف على جوالات مختلفة، ومين يجمع نقاط أكثر يفوز! 🏆</li>
+          <li>في تحدي الأصدقاء تلعبون نفس الحرف، كل واحد من جواله، واللي يجمع نقاط أكثر يفوز 🏆</li>
         </ul>
       </div>
       <div class="card">
@@ -244,7 +245,7 @@
         <button class="btn purple" id="mpBtn" disabled>تحدي الأصدقاء 👥</button>
       </div>
       <div class="lb-mini" id="lbMini"></div>
-      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ٧ · ٣٠ ثانية</div>
+      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ٨</div>
     </section>
 
     <!-- LOBBY -->
@@ -269,7 +270,7 @@
       </div>
       <div id="lobbyRoom" style="display:none;">
         <div class="room-code">
-          <div class="lbl">رمز الغرفة — شاركه مع أصدقائك</div>
+          <div class="lbl">رمز الغرفة، أرسله لأصدقائك</div>
           <div class="code" id="roomCodeBig">----</div>
           <div class="share">يكتبون نفس الرمز في خانة «عندك رمز غرفة؟»</div>
         </div>
@@ -297,7 +298,7 @@
     <section class="screen" id="screen-reveal">
       <div class="center-col">
         <div class="mascot" id="revealMascot">🦁</div>
-        <div class="eyebrow">حرف اليوم</div>
+        <div class="eyebrow">حرف الجولة</div>
         <div class="letter-card" id="revealLetter">أ</div>
         <div class="bubble" id="revealBubble">يلا يا بطل، جاهز؟</div>
         <div style="width:100%; max-width:320px; margin-top:6px;"><button class="btn yellow" id="goBtn">يلا نبدأ ⏱️</button></div>
@@ -309,7 +310,7 @@
       <div class="center-col">
         <div class="eyebrow" id="countTitle">استعدّوا!</div>
         <div class="count-num" id="countNum">3</div>
-        <div class="bubble">حرف اليوم: <b id="countLetterHint" style="font-family:var(--display); font-size:26px; color:var(--green);">أ</b></div>
+        <div class="bubble">حرف الجولة: <b id="countLetterHint" style="font-family:var(--display); font-size:26px; color:var(--green);">أ</b></div>
       </div>
     </section>
 
@@ -325,7 +326,7 @@
           <circle class="ring-bg" cx="65" cy="65" r="56"></circle>
           <circle class="ring-fg" id="ringFg" cx="65" cy="65" r="56"></circle>
         </svg>
-        <div class="timer-num" id="timerNum">60</div>
+        <div class="timer-num" id="timerNum">30</div>
       </div>
       <div class="cat-card">
         <div class="cat-emoji" id="catEmoji">🌸</div>
@@ -334,7 +335,7 @@
         <input class="answer" id="answer" type="text" inputmode="text" maxlength="24" placeholder="اكتب هنا..." autocomplete="off" />
         <div class="live no" id="live"></div>
       </div>
-      <div class="mp-note" id="mpNote" style="display:none;">⚡ الكل يلعب نفس الحرف الآن — اكتب بسرعة!</div>
+      <div class="mp-note" id="mpNote" style="display:none;">⚡ الكل يلعب نفس الحرف الآن، اكتب بسرعة!</div>
       <div class="play-actions" id="playActions"><button class="btn blue" id="nextBtn">التالي ⏭️</button></div>
     </section>
 
@@ -396,16 +397,18 @@
   ];
   var S = {
     name:"",animal:"",letter:"",idx:0,answers:[],scores:[],
-    timeLeft:60,tid:null,sound:true,voice:true,mode:"solo",
+    timeLeft:30,tid:null,locked:false,sound:true,voice:true,mode:"solo",
     perCat:30,isHost:false,roomCode:"",playerId:"",
     startedAt:0,mpRound:-1,mpCurIdx:-1,mpInterval:null,mpRunToken:0,mpLastCount:null,players:[]
   };
 
+  var updateReady=false; // نسخة جديدة جاهزة: تُطبَّق في الشاشة الرئيسية حتى لا تنقطع الجولة
   function $(id){ return document.getElementById(id); }
-  function show(screen){ var a=document.querySelectorAll(".screen"); for(var i=0;i<a.length;i++) a[i].classList.remove("active"); $(screen).classList.add("active"); window.scrollTo(0,0); }
+  function show(screen){ var a=document.querySelectorAll(".screen"); for(var i=0;i<a.length;i++) a[i].classList.remove("active"); $(screen).classList.add("active"); window.scrollTo(0,0); if(updateReady && screen==="screen-start") window.location.reload(); }
   function isActive(id){ return $(id).classList.contains("active"); }
   function rand(a){ return a[Math.floor(Math.random()*a.length)]; }
-  function escapeHtml(s){ return (s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+  function pickLetter(){ return rand(LETTERS.filter(function(l){ return l!==S.letter; })); }
+  function escapeHtml(s){ return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 
   function stripTashkeel(s){ return (s||"").replace(/[\u064B-\u065F\u0670\u0640]/g,""); }
   function normChar(c){ if(!c) return ""; if("اأإآٱ".indexOf(c)>-1) return "ا"; if(c==="ى")return "ي"; if(c==="ة")return "ه"; if(c==="ؤ")return "و"; if(c==="ئ")return "ي"; return c; }
@@ -415,42 +418,48 @@
   function isWord(input){ var s=stripTashkeel(input).trim(); if(!s) return false; var core=(s.indexOf("ال")===0)?s.slice(2):s; return core.replace(/\s+/g,"").length>=2; }
   // قوائم كلمات مدمجة (بدون إنترنت) للفئات الواقعية — تُحصر فيها الإجابة. الأسماء والجماد متساهلة (أي كلمة حقيقية)
   var WORD_LISTS={
-    country:["ألمانيا","أمريكا","أستراليا","أوكرانيا","الأردن","الإمارات","أفغانستان","أوغندا","إثيوبيا","إيطاليا","إسبانيا","إيران","إندونيسيا","الأرجنتين","أنغولا","أذربيجان","أرمينيا","أوزبكستان","الإكوادور","ألبانيا",
-      "البحرين","بريطانيا","البرازيل","بلجيكا","بولندا","باكستان","بنغلاديش","بنما","بوليفيا","بوتان","بروناي","بلغاريا","البرتغال","بوروندي",
-      "تونس","تركيا","تشاد","تنزانيا","تايلاند","تركمانستان","توغو","تايوان",
-      "جامايكا","جورجيا","جيبوتي","الدنمارك","دومينيكا","روسيا","رواندا","رومانيا","زامبيا","زيمبابوي",
-      "السعودية","سوريا","السودان","سنغافورة","السنغال","سلوفاكيا","سلوفينيا","سريلانكا","سويسرا","السويد","سيراليون","سورينام","ساموا","سيشل",
-      "الصومال","الصين","عمان","العراق",
-      "فرنسا","فلسطين","فنلندا","الفلبين","فنزويلا","فيتنام","فيجي","قطر","قبرص","قيرغيزستان",
-      "الكويت","كندا","كوريا","كينيا","كولومبيا","كوبا","الكاميرون","كازاخستان","كرواتيا","كمبوديا","كوستاريكا","الكونغو",
-      "لبنان","ليبيا","لوكسمبورغ","ليتوانيا","لاتفيا","ليبيريا","ليسوتو","لاوس",
-      "مصر","المغرب","ماليزيا","المكسيك","مالطا","موريتانيا","مدغشقر","مالي","مولدوفا","موناكو","منغوليا","ميانمار","موزمبيق","مالاوي","المالديف",
-      "النرويج","نيجيريا","نيوزيلندا","نيبال","ناميبيا","نيكاراغوا","النيجر","النمسا","هولندا","الهند","هنغاريا","هايتي","هندوراس","اليمن","اليونان","اليابان"],
-    animal:["أسد","أرنب","أفعى","أيل","أخطبوط","إوزة",
+    country:["ألمانيا","أمريكا","أستراليا","أوكرانيا","الأردن","الإمارات","أفغانستان","أوغندا","إثيوبيا","إيطاليا","إسبانيا","إيران","إندونيسيا","الأرجنتين","أنغولا","أذربيجان","أرمينيا","أوزبكستان","الإكوادور","ألبانيا","أيرلندا","آيسلندا","إستونيا","إريتريا","أندورا","أوروغواي",
+      "البحرين","بريطانيا","البرازيل","بلجيكا","بولندا","باكستان","بنغلاديش","بنما","بوليفيا","بوتان","بروناي","بلغاريا","البرتغال","بوروندي","البوسنة","بيرو","بنين","بوتسوانا","بوركينا فاسو","باراغواي","بيلاروسيا","بربادوس",
+      "تونس","تركيا","تشاد","تنزانيا","تايلاند","تركمانستان","توغو","تايوان","تشيلي","التشيك","تونغا","تيمور الشرقية",
+      "الجزائر","جامايكا","جورجيا","جيبوتي","جزر القمر","جنوب أفريقيا","الجبل الأسود","الدنمارك","دومينيكا","روسيا","رواندا","رومانيا","زامبيا","زيمبابوي",
+      "السعودية","سوريا","السودان","سنغافورة","السنغال","سلوفاكيا","سلوفينيا","سريلانكا","سويسرا","السويد","سيراليون","سورينام","ساموا","سيشل","السلفادور","ساحل العاج","سلطنة عمان","سان مارينو",
+      "الصومال","الصين","صربيا","طاجيكستان","عمان","العراق",
+      "فرنسا","فلسطين","فنلندا","الفلبين","فنزويلا","فيتنام","فيجي","الفاتيكان","فانواتو","قطر","قبرص","قيرغيزستان",
+      "الكويت","كندا","كوريا","كينيا","كولومبيا","كوبا","الكاميرون","كازاخستان","كرواتيا","كمبوديا","كوستاريكا","الكونغو","كوسوفو","كوريا الجنوبية","كوريا الشمالية",
+      "لبنان","ليبيا","لوكسمبورغ","ليتوانيا","لاتفيا","ليختنشتاين","ليبيريا","ليسوتو","لاوس",
+      "مصر","المغرب","ماليزيا","المكسيك","مالطا","موريتانيا","مدغشقر","مالي","مولدوفا","موناكو","منغوليا","ميانمار","موزمبيق","مالاوي","المالديف","المجر","مقدونيا","موريشيوس",
+      "النرويج","نيجيريا","نيوزيلندا","نيبال","ناميبيا","نيكاراغوا","النيجر","النمسا","هولندا","الهند","هنغاريا","هايتي","هندوراس","الولايات المتحدة","الولايات المتحدة الأمريكية","اليمن","اليونان","اليابان",
+      // لا توجد دول بهذه الحروف (ح، خ، ش) فنقبل مدناً معروفة
+      "حائل","حلب","حمص","حماة","الخبر","الخرطوم","الخليل","خميس مشيط","الشارقة","شقراء","شرم الشيخ"],
+    animal:["أسد","أرنب","أفعى","أيل","أخطبوط","إوزة","أسماك","إبل",
       "بقرة","بقر","بطة","بط","بطريق","بومة","ببغاء","بغل","بعوضة","بلبل","بجعة",
-      "تمساح","تيس","جمل","جدي","جاموس","جرذ","جراد","جربوع",
-      "حصان","حمار","حوت","حمامة","حمام","حية","حلزون","حرباء","حمل","خروف","خنزير","خفاش","خيل",
-      "ديك","دجاجة","دجاج","دب","دلفين","دودة","دبور","رنة","راكون","زرافة","زنبور",
-      "سمكة","سمك","سلحفاة","سنجاب","سرطان","سحلية","سلمون","شاة","صقر","صرصور","طاووس","طائر","طير",
+      "تمساح","تيس","جمل","جدي","جاموس","جرذ","جراد","جربوع","جرادة","جمبري",
+      "حصان","حمار","حوت","حمامة","حمام","حية","حلزون","حرباء","حمل","خروف","خنزير","خفاش","خيل","حبار","خنفساء","خلد",
+      "ديك","دجاجة","دجاج","دب","دلفين","دودة","دبور","رنة","راكون","روبيان","زرافة","زنبور","زرزور",
+      "سمكة","سمك","سلحفاة","سنجاب","سرطان","سحلية","سلمون","شاة","شبل","شمبانزي","صقر","صرصور","صوص","طاووس","طائر","طير",
       "عصفور","عنكبوت","عقرب","عجل","عنزة","عندليب","فيل","فأر","فراشة","فهد","فرس","فقمة",
-      "قط","قطة","قرد","قنفذ","قنديل","كلب","كنغر","كتكوت","كركدن","كوبرا","كروان",
-      "ليث","لقلق","لبؤة","ماعز","ماموث","نمر","نملة","نمل","نحلة","نحل","نعامة","نعام","نسر","ناقة",
-      "هدهد","هرة","وعل","وطواط","وزة","يمامة","يربوع"],
-    food:["أرز","أناناس","بطاطس","بطاطا","برتقال","بيض","بصل","باذنجان","بازلاء","برغل","بسكويت","بقدونس","بامية",
-      "تفاح","تمر","توت","تين","جبن","جزر","جوافة","جوز","حليب","حلوى","حمص","حبوب","خبز","خيار","خس","خوخ",
+      "قط","قطة","قرد","قنفذ","قنديل","كلب","كنغر","كتكوت","كركدن","كوبرا","كروان","كوالا","كناري",
+      "ليث","لقلق","لبؤة","ماعز","ماموث","نمر","نملة","نمل","نحلة","نحل","نعامة","نعام","نسر","ناقة","مها","نورس",
+      "هدهد","هرة","هامستر","وعل","وطواط","وزة","وحيد القرن","ورل","وشق","يمامة","يربوع"],
+    food:["أرز","أناناس","أفوكادو","آيس كريم","إجاص","بطاطس","بطاطا","برتقال","بيض","بصل","باذنجان","بازلاء","برغل","بسكويت","بقدونس","بامية","بطيخ","برقوق","بيتزا","برجر",
+      "تفاح","تمر","توت","تين","تونة","جبن","جزر","جوافة","جوز","حليب","حلوى","حمص","حبوب","خبز","خيار","خس","خوخ",
       "دجاج","دقيق","دبس","رمان","رغيف","رز","زيتون","زبادي","زبدة","زنجبيل",
-      "سمك","سكر","سبانخ","سلطة","سميد","سفرجل","شاي","شوربة","شعير","شطيرة","شوكولاتة","شمام","صنوبر","صلصة","طماطم","طحين",
+      "سمك","سكر","سبانخ","سلطة","سميد","سفرجل","شاي","شوربة","شعير","شطيرة","شوكولاتة","شمام","شمندر","شوفان","صنوبر","صلصة","طماطم","طحين","طحينة","طعمية",
       "عسل","عنب","عدس","عصير","فول","فلفل","فراولة","فطر","فستق","فشار","فاصوليا","قمح","قرنبيط","قشطة","قهوة","قرفة",
-      "كباب","كعك","كيك","كرز","كمثرى","كوسة","كرفس","كستناء","لحم","ليمون","لبن","لوز","لفت",
-      "موز","ملح","مشمش","مانجو","مكرونة","ملوخية","نعناع","نشا","نقانق","هريسة","هيل","يقطين","يانسون"]
+      "كباب","كعك","كيك","كرز","كمثرى","كوسة","كرفس","كستناء","كبسة","كنافة","كبة","لحم","ليمون","لبن","لوز","لفت",
+      "موز","ملح","مشمش","مانجو","مكرونة","معكرونة","ملوخية","مربى","مندي","نعناع","نشا","نقانق","هريسة","هيل","ورق عنب","وافل","يقطين","يانسون","يوسفي"]
   };
-  // تطبيع كلمة كاملة للمقارنة: تشكيل + أشكال الألف/الياء/التاء + إزالة الهمزة المفردة + تجاهل "ال"
-  function normWord(s){ s=stripTashkeel(s||"").trim(); var out=""; for(var i=0;i<s.length;i++){ out+=normChar(s.charAt(i)); } out=out.replace(/[ءّ]/g,"").replace(/\s+/g," ").trim(); if(out.indexOf("ال")===0 && out.length>3) out=out.slice(2); return out; }
-  var WL_SET=(function(){ var m={}; for(var k in WORD_LISTS){ if(!WORD_LISTS.hasOwnProperty(k)) continue; var s={}; WORD_LISTS[k].forEach(function(w){ s[normWord(w)]=1; }); m[k]=s; } return m; })();
-  function inList(catKey,input){ var s=WL_SET[catKey]; return !!(s && s[normWord(input)]); }
+  // تطبيع كلمة كاملة للمقارنة: تشكيل + أشكال الألف/الياء/التاء + إزالة الهمزة المفردة
+  function normWord(s){ s=stripTashkeel(s||"").trim(); var out=""; for(var i=0;i<s.length;i++){ out+=normChar(s.charAt(i)); } return out.replace(/ء/g,"").replace(/\s+/g," ").trim(); }
+  // كلمة القائمة دون "ال" التعريف. الهمزة تميّز الأصلية: «البحرين» ← بحرين، أما «ألمانيا» فتبقى كاملة
+  function listCore(w){ return normWord((w.indexOf("ال")===0 && w.length>3)?w.slice(2):w); }
+  // لكل فئة: الكلمة (مع "ال" وبدونها) ← الحروف التي تُحسب لها
+  var WL_MAP=(function(){ var m={}; Object.keys(WORD_LISTS).forEach(function(k){ var f={}; WORD_LISTS[k].forEach(function(w){ var c=listCore(w); [c,"ال"+c].forEach(function(x){ f[x]=(f[x]||"")+c.charAt(0); }); }); m[k]=f; }); return m; })();
+  function inList(catKey,input,letter){ var f=WL_MAP[catKey],w=normWord(input); return !!(f && f.hasOwnProperty(w) && f[w].indexOf(normChar(letter))>-1); }
+  function exampleFor(catKey,letter){ var t=normChar(letter); return rand((WORD_LISTS[catKey]||[]).filter(function(w){ return listCore(w).charAt(0)===t; }))||""; }
   function isListedCat(catKey){ return catKey==="animal"||catKey==="food"||catKey==="country"; }
   // الإجابة صحيحة: تبدأ بالحرف، + (للفئات الواقعية) ضمن القائمة، أو (للأسماء/الجماد) كلمة حقيقية من حرفين فأكثر
-  function matches(input, letter, catKey){ if(!startsWithLetter(input, letter)) return false; if(isListedCat(catKey)) return inList(catKey, input); return isWord(input); }
+  function matches(input, letter, catKey){ if(isListedCat(catKey)) return inList(catKey, input, letter); return startsWithLetter(input, letter) && isWord(input); }
 
   function mpCategoryState(elapsedSec, perCat, numCats){ if(elapsedSec<0) return {phase:"countin",index:-1,timeLeft:Math.max(1,Math.ceil(-elapsedSec))}; var total=perCat*numCats; if(elapsedSec>=total) return {phase:"done",index:numCats,timeLeft:0}; var index=Math.floor(elapsedSec/perCat); var timeLeft=Math.ceil(perCat-(elapsedSec-index*perCat)); return {phase:"play",index:index,timeLeft:Math.max(0,timeLeft)}; }
 
@@ -486,17 +495,17 @@
   var LB_KEY="huroof_scores_v1";
   function lbGet(){ try{ return JSON.parse(localStorage.getItem(LB_KEY)||"[]"); }catch(e){ return []; } }
   function lbSave(e){ try{ var a=lbGet(); a.push(e); a.sort(function(x,y){return y.score-x.score;}); a=a.slice(0,10); localStorage.setItem(LB_KEY,JSON.stringify(a)); }catch(e){} }
-  function renderMiniLB(){ var a=lbGet(); var box=$("lbMini"); if(!a.length){ box.innerHTML=""; return; } var h='<div class="label">🏆 أبطال هذا الجهاز</div>'; a.slice(0,3).forEach(function(e,i){ h+='<div class="lb-row"><div class="rank">'+(i+1)+'</div><div class="em">'+(e.animal||"⭐")+'</div><div class="nm">'+escapeHtml(e.name)+'</div><div class="sc">'+e.score+'</div></div>'; }); box.innerHTML=h; }
+  function renderMiniLB(){ var a=lbGet(); var box=$("lbMini"); if(!a.length){ box.innerHTML=""; return; } var h='<div class="label">🏆 أبطال هذا الجهاز</div>'; a.slice(0,3).forEach(function(e,i){ h+='<div class="lb-row"><div class="rank">'+(i+1)+'</div><div class="em">'+escapeHtml(e.animal||"⭐")+'</div><div class="nm">'+escapeHtml(e.name)+'</div><div class="sc">'+e.score+'</div></div>'; }); box.innerHTML=h; }
 
   var C=2*Math.PI*56;
   function updateTimerUI(t,total){ total=total||S.perCat; var fg=$("ringFg"); fg.style.strokeDasharray=C; fg.style.strokeDashoffset=C*(1-Math.max(0,t)/total); var col="var(--green)"; if(t<=10) col="var(--coral)"; else if(t<=total*0.45) col="var(--yellow)"; fg.style.stroke=col; $("timerNum").textContent=Math.max(0,Math.ceil(t)); if(t<=10){ $("timerNum").classList.add("low"); } else { $("timerNum").classList.remove("low"); } }
   function buildDotsAt(idx){ var d=$("dots"); d.innerHTML=""; for(var i=0;i<CATS.length;i++){ var s=document.createElement("div"); s.className="dot"+(i<idx?" done":(i===idx?" cur":"")); d.appendChild(s); } }
   function setCategoryUI(i){ var cat=CATS[i]; $("catEmoji").textContent=cat.emoji; $("catName").textContent=cat.name; $("catLetter").textContent=S.letter; buildDotsAt(i); }
 
-  function startSolo(){ S.mode="solo"; S.letter=rand(LETTERS); S.idx=0; S.answers=[]; S.scores=[]; ac(); $("revealMascot").textContent=S.animal; $("revealLetter").textContent=S.letter; $("revealBubble").textContent=rand(CHEERS); show("screen-reveal"); snd("count"); setTimeout(function(){ snd("go"); },150); speak("حرف "+letterName(S.letter)); }
-  function beginCategorySolo(){ $("playLetter").textContent=S.letter; $("playAnimal").textContent=S.animal; $("playName").textContent=S.name; setCategoryUI(S.idx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; $("mpNote").style.display="none"; $("playActions").style.display="block"; show("screen-play"); S.timeLeft=30; updateTimerUI(30,30); setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); clearInterval(S.tid); S.tid=setInterval(function(){ S.timeLeft--; updateTimerUI(S.timeLeft,30); if(S.timeLeft<=10&&S.timeLeft>0) snd(S.timeLeft<=3?"tickHot":"tick"); if(S.timeLeft<=0){ clearInterval(S.tid); snd("timeup"); endCategorySolo(true); } },1000); }
-  function endCategorySolo(timedOut){ clearInterval(S.tid); var ans=$("answer").value.trim(); var ok=matches(ans,S.letter,CATS[S.idx].key); S.answers[S.idx]=ans; S.scores[S.idx]=ok?10:0; var last=(S.idx>=CATS.length-1); var em,msg; if(ok){ em="⭐"; msg="أحسنت! +١٠"; snd("good"); speak(rand(VOICE_GOOD)); } else if(!ans){ em=timedOut?"⏰":"➡️"; msg="انتهى الوقت"; } else { em="🙂"; msg="محاولة حلوة"; } showSplash(em,msg,function(){ if(last){ showResultsSolo(); } else { S.idx++; snd("swoosh"); beginCategorySolo(); } }); }
-  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; var rv=$("review"); rv.innerHTML=""; CATS.forEach(function(cat,i){ var ans=S.answers[i]||"—",ok=!!S.scores[i]; var row=document.createElement("div"); row.className="rev-row"; row.innerHTML='<div class="ce">'+cat.emoji+'</div><div class="rc"><div class="ct">'+cat.name+'</div><div class="ans">'+escapeHtml(ans)+'</div></div><div class="mark">'+(ok?"✅":"⬜")+'</div>'; rv.appendChild(row); }); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
+  function startSolo(){ S.mode="solo"; S.letter=pickLetter(); S.idx=0; S.answers=[]; S.scores=[]; ac(); $("revealMascot").textContent=S.animal; $("revealLetter").textContent=S.letter; $("revealBubble").textContent=rand(CHEERS); show("screen-reveal"); snd("count"); setTimeout(function(){ snd("go"); },150); speak("حرف "+letterName(S.letter)); }
+  function beginCategorySolo(){ S.locked=false; $("playLetter").textContent=S.letter; $("playAnimal").textContent=S.animal; $("playName").textContent=S.name; setCategoryUI(S.idx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; $("mpNote").style.display="none"; $("playActions").style.display="block"; show("screen-play"); S.timeLeft=30; updateTimerUI(30,30); setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); clearInterval(S.tid); S.tid=setInterval(function(){ S.timeLeft--; updateTimerUI(S.timeLeft,30); if(S.timeLeft<=10&&S.timeLeft>0) snd(S.timeLeft<=3?"tickHot":"tick"); if(S.timeLeft<=0){ clearInterval(S.tid); snd("timeup"); endCategorySolo(true); } },1000); }
+  function endCategorySolo(timedOut){ if(S.locked) return; S.locked=true; clearInterval(S.tid); var ans=$("answer").value.trim(); var ok=matches(ans,S.letter,CATS[S.idx].key); S.answers[S.idx]=ans; S.scores[S.idx]=ok?10:0; var last=(S.idx>=CATS.length-1); var em,msg; if(ok){ em="⭐"; msg="أحسنت! +١٠"; snd("good"); speak(rand(VOICE_GOOD)); } else if(!ans){ em=timedOut?"⏰":"➡️"; msg=timedOut?"انتهى الوقت":"نكمل اللي بعدها"; } else { em="🙂"; msg="محاولة حلوة"; } showSplash(em,msg,function(){ if(last){ showResultsSolo(); } else { S.idx++; snd("swoosh"); beginCategorySolo(); } }); }
+  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; var rv=$("review"); rv.innerHTML=""; CATS.forEach(function(cat,i){ var ans=S.answers[i]||"—",ok=!!S.scores[i]; var ex=ok?"":exampleFor(cat.key,S.letter); var row=document.createElement("div"); row.className="rev-row"; row.innerHTML='<div class="ce">'+cat.emoji+'</div><div class="rc"><div class="ct">'+cat.name+'</div><div class="ans">'+escapeHtml(ans)+'</div>'+(ex?'<div class="ex">مثال: '+escapeHtml(ex)+'</div>':'')+'</div><div class="mark">'+(ok?"✅":"⬜")+'</div>'; rv.appendChild(row); }); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
   function renderStars(stars){ var st=$("resStars"); st.innerHTML=""; for(var j=0;j<6;j++){ var sp=document.createElement("span"); sp.className="star"+(j<stars?"":" off"); sp.textContent="⭐"; sp.style.animationDelay=(j*0.08)+"s"; st.appendChild(sp); } }
   function showSplash(em,msg,done){ var sp=$("splash"); $("splashEm").textContent=em; $("splashMsg").textContent=msg; sp.classList.add("show"); setTimeout(function(){ sp.classList.remove("show"); done&&done(); },850); }
 
@@ -510,7 +519,7 @@
   function openLobby(){
     if(typeof firebase==="undefined" || !fbConfigured()){
       show("screen-lobby"); $("lobbyChoose").style.display="block"; $("lobbyRoom").style.display="none";
-      $("lobbyError").innerHTML="⚙️ وضع التحدي يحتاج إعداد Firebase أول مرة (خطوة لمرة واحدة). تقدر تلعب «لحالك» الآن، ونفعّل التحدي بعد الإعداد.";
+      $("lobbyError").textContent="التحدي يحتاج إنترنت. تأكد من الاتصال وافتح اللعبة من جديد، أو ارجع والعب لحالك.";
       return;
     }
     initFirebase(); show("screen-lobby"); $("lobbyChoose").style.display="block"; $("lobbyRoom").style.display="none"; $("lobbyError").textContent=""; $("joinCodeInput").value="";
@@ -519,7 +528,7 @@
   function detachRoomListeners(){ if(fb.unsubRoom){ fb.unsubRoom(); fb.unsubRoom=null; } if(fb.unsubPlayers){ fb.unsubPlayers(); fb.unsubPlayers=null; } }
 
   function createRoom(){
-    if(!initFirebase()){ $("lobbyError").textContent="تعذّر الاتصال — تأكد من إعداد Firebase والإنترنت."; return; }
+    if(!initFirebase()){ $("lobbyError").textContent="ما قدرنا نتصل. تأكد من الإنترنت وحاول مرة ثانية."; return; }
     $("lobbyError").textContent=""; var code=gen4(); var ref=fb.db.collection("rooms").doc(code);
     ref.get().then(function(doc){
       if(doc.exists){ return createRoom(); }
@@ -532,7 +541,7 @@
   function joinRoom(){
     var code=($("joinCodeInput").value||"").trim();
     if(!/^\d{4}$/.test(code)){ $("lobbyError").textContent="اكتب رمز صحيح مكوّن من ٤ أرقام."; return; }
-    if(!initFirebase()){ $("lobbyError").textContent="تعذّر الاتصال — تأكد من إعداد Firebase والإنترنت."; return; }
+    if(!initFirebase()){ $("lobbyError").textContent="ما قدرنا نتصل. تأكد من الإنترنت وحاول مرة ثانية."; return; }
     $("lobbyError").textContent=""; var ref=fb.db.collection("rooms").doc(code);
     ref.get().then(function(doc){
       if(!doc.exists){ $("lobbyError").textContent="ما لقينا غرفة بهالرمز 🔍 تأكد من الرقم."; return; }
@@ -544,8 +553,8 @@
   function enterRoomUI(){ $("lobbyChoose").style.display="none"; $("lobbyRoom").style.display="block"; $("roomCodeBig").textContent=S.roomCode; $("hostControls").style.display=S.isHost?"block":"none"; $("joinWaitNote").style.display=S.isHost?"none":"block"; $("roomError").textContent=""; }
 
   function onPlayersSnap(snap){ var arr=[]; snap.forEach(function(d){ var v=d.data(); v._id=d.id; arr.push(v); }); var prev=S.players.length; S.players=arr; if(S.isHost && isActive("screen-lobby") && arr.length>prev && prev>0){ snd("join"); } if(isActive("screen-lobby")) renderPlayersList(); if(isActive("screen-results") && S.mode==="mp") renderMpLeaderboard(); }
-  function renderPlayersList(){ var box=$("playersList"); var arr=S.players; $("playersCount").textContent="("+arr.length+")"; var h=""; arr.forEach(function(p){ var me=p._id===playerId(); h+='<div class="lb-row'+(me?" me":"")+'"><div class="em">'+(p.animal||"🙂")+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div></div>'; }); box.innerHTML=h||'<div class="hint">في انتظار اللاعبين…</div>'; if(S.isHost){ $("startChallengeBtn").disabled=arr.length<1; } }
-  function startChallenge(){ if(!fb.roomRef) return; var letter=rand(LETTERS); fb.roomRef.update({letter:letter,perCat:S.perCat,startedAt:Date.now()+3000,status:"playing",round:firebase.firestore.FieldValue.increment(1)}).catch(function(){ $("roomError").textContent="تعذّر بدء التحدي، حاول مرة ثانية."; }); }
+  function renderPlayersList(){ var box=$("playersList"); var arr=S.players; $("playersCount").textContent="("+arr.length+")"; var h=""; arr.forEach(function(p){ var me=p._id===playerId(); h+='<div class="lb-row'+(me?" me":"")+'"><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div></div>'; }); box.innerHTML=h||'<div class="hint">في انتظار اللاعبين…</div>'; if(S.isHost){ $("startChallengeBtn").disabled=arr.length<1; } }
+  function startChallenge(){ if(!fb.roomRef) return; var letter=pickLetter(); fb.roomRef.update({letter:letter,perCat:S.perCat,startedAt:Date.now()+3000,status:"playing",round:firebase.firestore.FieldValue.increment(1)}).catch(function(){ $("roomError").textContent="تعذّر بدء التحدي، حاول مرة ثانية."; }); }
 
   function onRoomSnap(doc){ if(!doc.exists){ return; } var d=doc.data();
     if(d.status==="lobby"){ if(isActive("screen-play")||isActive("screen-countin")||isActive("screen-results")){ enterRoomUI(); show("screen-lobby"); } return; }
@@ -569,7 +578,7 @@
   function onMpCategoryChange(newIdx){ if(S.mpCurIdx>=0){ var prev=(S.answers[S.mpCurIdx]||"").trim(); if(matches(prev,S.letter,CATS[S.mpCurIdx].key)){ snd("star"); floatChip("+10 ⭐"); } } if(newIdx===0){ snd("go"); speak("حرف "+letterName(S.letter)); } S.mpCurIdx=newIdx; setCategoryUI(newIdx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; if(newIdx>0) snd("swoosh"); setTimeout(function(){ try{ inp.focus(); }catch(e){} },50); }
   function finalizeMP(){ var total=0,stars=0; for(var i=0;i<CATS.length;i++){ if(matches((S.answers[i]||""),S.letter,CATS[i].key)){ total+=10; stars++; } } if(fb.roomRef){ fb.roomRef.collection("players").doc(playerId()).update({score:total,stars:stars,done:true}).catch(function(){}); } showResultsMP(total,stars); }
   function showResultsMP(total,stars){ $("soloResults").style.display="none"; $("mpResults").style.display="block"; $("resMascot").textContent=S.animal; $("resTitle").textContent="خلصت! 🏁"; renderStars(stars); $("resScore").textContent="نقاطك: "+total+" من 60"; show("screen-results"); snd("win"); confettiBurst(); renderMpLeaderboard(); $("newRoundBtn").style.display=S.isHost?"block":"none"; $("waitHostNote").style.display=S.isHost?"none":"block"; }
-  function renderMpLeaderboard(){ var arr=S.players.slice().sort(function(a,b){ return (b.score||0)-(a.score||0) || (b.stars||0)-(a.stars||0); }); var allDone=arr.length>0 && arr.every(function(p){ return p.done; }); var medals=["🥇","🥈","🥉"]; var h=""; arr.forEach(function(p,i){ var me=p._id===playerId(); var rankDisp=(p.done&&i<3)?medals[i]:(i+1); var stat=p.done?((p.stars||0)+" ⭐"):"يلعب…"; h+='<div class="lb-row'+(me?" me":"")+(allDone&&i===0?" win":"")+'"><div class="rank">'+rankDisp+'</div><div class="em">'+(p.animal||"🙂")+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div><div style="text-align:left;"><div class="sc">'+(p.score||0)+'</div><div class="stat">'+stat+'</div></div></div>'; }); $("mpLeaderboard").innerHTML=h||'<div class="hint">في انتظار النتائج…</div>'; if(allDone&&S.isHost){ var top=arr[0]; if(top && !$("mpLeaderboard").dataset.announced){ $("mpLeaderboard").dataset.announced="1"; speak("الفائز "+top.name); } } }
+  function renderMpLeaderboard(){ var arr=S.players.slice().sort(function(a,b){ return (b.score||0)-(a.score||0) || (b.stars||0)-(a.stars||0); }); var allDone=arr.length>0 && arr.every(function(p){ return p.done; }); var medals=["🥇","🥈","🥉"]; var h=""; arr.forEach(function(p,i){ var me=p._id===playerId(); var rankDisp=(p.done&&i<3)?medals[i]:(i+1); var stat=p.done?((Number(p.stars)||0)+" ⭐"):"يلعب…"; h+='<div class="lb-row'+(me?" me":"")+(allDone&&i===0?" win":"")+'"><div class="rank">'+rankDisp+'</div><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div><div style="text-align:left;"><div class="sc">'+(Number(p.score)||0)+'</div><div class="stat">'+stat+'</div></div></div>'; }); $("mpLeaderboard").innerHTML=h||'<div class="hint">في انتظار النتائج…</div>'; if(allDone&&S.isHost){ var top=arr[0]; if(top && !$("mpLeaderboard").dataset.announced){ $("mpLeaderboard").dataset.announced="1"; speak("الفائز "+top.name); } } }
   function newRound(){ if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; startChallenge(); }
   function leaveRoom(){ try{ if(fb.roomRef){ fb.roomRef.collection("players").doc(playerId()).delete().catch(function(){}); } }catch(e){} detachRoomListeners(); fb.roomRef=null; S.roomCode=""; S.isHost=false; S.mpRound=-1; S.mode="solo"; clearInterval(S.mpInterval); if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; show("screen-start"); renderMiniLB(); }
 
@@ -591,7 +600,7 @@
       if(val.trim()===""){ inp.classList.remove("good"); live.textContent=""; live.className="live no"; return; }
       if(ok){ if(!inp.classList.contains("good")) snd("good"); inp.classList.add("good"); live.textContent="👍 تمام!"; live.className="live ok"; }
       else if(!startsWithLetter(val,S.letter)){ inp.classList.remove("good"); live.textContent="لازم تبدأ بحرف "+S.letter; live.className="live no"; }
-      else if(isListedCat(ck)){ inp.classList.remove("good"); live.textContent="اكتب اسم "+(cat.name||"")+" حقيقياً بحرف "+S.letter; live.className="live no"; }
+      else if(isListedCat(ck)){ inp.classList.remove("good"); live.textContent="ما عرفنا هالكلمة، جرّب "+cat.name+" ثاني بحرف "+S.letter; live.className="live no"; }
       else { inp.classList.remove("good"); live.textContent="اكتب كلمة كاملة تبدأ بحرف "+S.letter; live.className="live no"; }
     });
     $("answer").addEventListener("keydown",function(e){ if(e.key==="Enter" && S.mode==="solo"){ e.preventDefault(); endCategorySolo(false); } });
@@ -612,7 +621,7 @@
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
   window.__HUROOF__={matches:matches,startsWithLetter:startsWithLetter,isWord:isWord,inList:inList,normWord:normWord,WORD_LISTS:WORD_LISTS,normChar:normChar,mpCategoryState:mpCategoryState,LETTERS:LETTERS,CATS:CATS};
-  if("serviceWorker" in navigator){ window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").then(function(reg){ try{ reg.update(); }catch(e){} setInterval(function(){ try{ reg.update(); }catch(e){} }, 60000); }).catch(function(){}); var reloaded=false; navigator.serviceWorker.addEventListener("controllerchange",function(){ if(reloaded) return; reloaded=true; window.location.reload(); }); }); }
+  if("serviceWorker" in navigator){ window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").then(function(reg){ try{ reg.update(); }catch(e){} setInterval(function(){ try{ reg.update(); }catch(e){} }, 60000); }).catch(function(){}); var hadSW=!!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange",function(){ if(!hadSW){ hadSW=true; return; } if(updateReady) return; updateReady=true; if(isActive("screen-start") && !S.name) window.location.reload(); }); }); }
 })();
 </script>
 </body>
