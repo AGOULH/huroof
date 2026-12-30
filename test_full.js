@@ -42,7 +42,7 @@ function boot(opts) {
   };
   const ctx = {
     window: win, console, setInterval: (f) => { ivs[++ivN] = f; return ivN; }, clearInterval: (i) => { delete ivs[i]; },
-    setTimeout: (f) => { timers.push(f); return timers.length; },
+    clearTimeout() {}, setTimeout: (f) => { timers.push(f); return timers.length; },
     localStorage: local,
     navigator: { serviceWorker: {
       controller: opts.controller || null,
@@ -187,6 +187,32 @@ function login(g) {
   ok(Math.abs(j.log.room[0].startedAt - srv() - 3000) < 500, "المضيف يبدأ بساعة الخادم");
   j.g.$("leaveRoomBtn").fire("click");
   ok(j.log.room.some((u) => u.host === "early"), "خروج المضيف ينقل الدور لأقدم لاعب");
+
+  j = await join({}); j.snap({ status: "lobby", round: 0 }); 
+  ok(j.g.$("claimHostBtn").style.display === "none", "زر استلام الدور مخفي في البداية");
+  j.g.flush(); ok(j.g.$("claimHostBtn").style.display === "block", "يظهر بعد انتظار المضيف");
+  j.g.$("claimHostBtn").fire("click"); ok(j.log.room.some((u) => u.host === j.pid), "استلام الدور عند انقطاع المضيف");
+  j.snap({ status: "lobby", round: 0, host: j.pid }); j.g.flush();
+  ok(j.g.$("claimHostBtn").style.display === "none" && j.g.$("hostControls").style.display === "block", "المستلم يصير مضيفاً");
+
+  console.log("لوحة الحروف");
+  g = boot(); login(g); g.$("soloBtn").fire("click"); g.$("lettersBtn").fire("click");
+  const cells = g.$("lettersGrid").children; ok(cells.length === g.H.LETTERS.length, "كل الحروف معروضة");
+  cells[1].onclick(); ok(g.$("revealLetter").textContent === "ب", "اختيار الحرف");
+  g.$("goBtn").fire("click");
+  for (const c of g.H.CATS) {
+    const w = g.H.WORD_LISTS[c.key]; g.$("answer").value = w ? w.find((x) => g.H.matches(x, "ب", c.key)) : "باب";
+    g.$("nextBtn").fire("click"); g.flush();
+  }
+  ok(/ذهبي/.test(g.$("resBest").textContent), "٦ نجوم تجعل الحرف ذهبياً");
+  g.$("againBtn").fire("click"); g.$("lettersBtn").fire("click");
+  ok(/full/.test(g.$("lettersGrid").children[1].className) && /1 من 23/.test(g.$("lettersNote").textContent), "الإنجاز محفوظ");
+
+  console.log("الملفات");
+  for (const m of fs.readFileSync(path.join(__dirname, "sw.js"), "utf8").match(/ASSETS = \[(.*?)\]/)[1].matchAll(/'\.\/([^']+)'/g))
+    ok(fs.existsSync(path.join(__dirname, m[1])), "ملف في الكاش غير موجود: " + m[1]);
+  for (const i of JSON.parse(fs.readFileSync(path.join(__dirname, "manifest.json"), "utf8")).icons)
+    ok(fs.existsSync(path.join(__dirname, i.src)), "أيقونة مفقودة: " + i.src);
 
   console.log("تذكّر اللاعب");
   g = boot(); login(g); g.$("soundBtn").fire("click");

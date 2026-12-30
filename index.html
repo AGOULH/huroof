@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="لعبة الحروف" />
 <title>لعبة الحروف</title>
 <link rel="manifest" href="manifest.json" />
-<link rel="apple-touch-icon" href="icon.svg" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
@@ -29,7 +30,6 @@
     --body:'Tajawal', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{height:100%;}
   body{margin:0; font-family:var(--body); color:var(--ink);
     background:linear-gradient(160deg,var(--bg-1),var(--bg-2) 70%);
     overflow-x:hidden; position:relative; min-height:100dvh;
@@ -194,6 +194,13 @@
   .or::before,.or::after{content:""; position:absolute; top:50%; width:38%; height:2px; background:#e3e0f2;}
   .or::before{inset-inline-start:0;} .or::after{inset-inline-end:0;}
   .mp-error{text-align:center; color:var(--coral-d); font-weight:800; font-size:15px; margin-top:10px; min-height:20px; line-height:1.6;}
+  .letters{display:none; width:100%; background:var(--card); border-radius:26px; padding:14px; box-shadow:var(--shadow);}
+  .letters.open{display:block; animation:pop .3s ease both;}
+  .letters-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-top:10px;}
+  .lt{border:3px solid #ece9fb; background:#fbfbff; border-radius:16px; padding:6px 0; min-height:62px; cursor:pointer; color:var(--ink); font-family:var(--display); font-size:26px; line-height:1.1;}
+  .lt small{display:block; font-family:var(--body); font-weight:800; font-size:12px; color:var(--muted);}
+  .lt.on{border-color:var(--green);} .lt.full{background:var(--yellow); border-color:var(--yellow-d);} .lt.full small{color:var(--ink);}
+  .res-best{text-align:center; font-weight:800; color:var(--purple-d); margin-top:8px;} .res-best:empty{display:none;}
   .wait-note{text-align:center; color:var(--purple-d); font-weight:800; font-size:15px; margin-top:12px;}
   #confetti{position:fixed; inset:0; z-index:25; pointer-events:none; display:none;}
   @media (max-height:680px){
@@ -226,7 +233,8 @@
       <div class="rules-body" id="rulesBody">
         <ul>
           <li>يطلع لك حرف، واكتب كلمة تبدأ به في كل خانة.</li>
-          <li>عندك ٣٠ ثانية لكل خانة إذا لعبت لحالك.</li>
+          <li>عندك وقت لكل خانة، وتقدر تختار ٣٠ ثانية أو دقيقة.</li>
+          <li>إذا جبت ٦ نجوم في حرف يصير لونه ذهبي. حاول تجمع كل الحروف!</li>
           <li>كل إجابة صحيحة = ⭐ + ١٠ نقاط.</li>
           <li>في تحدي الأصدقاء تلعبون نفس الحرف، كل واحد من جواله، واللي يجمع نقاط أكثر يفوز 🏆</li>
         </ul>
@@ -245,7 +253,7 @@
         <button class="btn purple" id="mpBtn" disabled>تحدي الأصدقاء 👥</button>
       </div>
       <div class="lb-mini" id="lbMini"></div>
-      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ٩</div>
+      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ١٠</div>
     </section>
 
     <!-- LOBBY -->
@@ -289,6 +297,7 @@
           <div style="margin-top:14px;"><button class="btn" id="startChallengeBtn">ابدأ التحدي 🚀</button></div>
         </div>
         <div id="joinWaitNote" class="wait-note" style="display:none;">في انتظار المضيف يبدأ التحدي… 🎈</div>
+        <div style="margin-top:14px;"><button class="btn yellow small" id="claimHostBtn" style="display:none;">المضيف طلع؟ استلم دوره 👑</button></div>
         <div style="margin-top:14px;"><button class="btn ghost small" id="leaveRoomBtn">اخرج من الغرفة</button></div>
         <div class="mp-error" id="roomError"></div>
       </div>
@@ -302,6 +311,15 @@
         <div class="letter-card" id="revealLetter">أ</div>
         <div class="bubble" id="revealBubble">يلا يا بطل، جاهز؟</div>
         <div style="width:100%; max-width:320px; margin-top:6px;"><button class="btn yellow" id="goBtn">يلا نبدأ ⏱️</button></div>
+        <div class="seg" id="soloTimeSeg" style="width:100%; max-width:320px; margin-top:0;">
+          <button data-sec="30" class="on">٣٠ ثانية</button>
+          <button data-sec="60">دقيقة</button>
+        </div>
+        <div style="width:100%; max-width:320px;"><button class="btn ghost small" id="lettersBtn" aria-expanded="false">اختر الحرف بنفسك 🔤</button></div>
+        <div class="letters" id="letters">
+          <div class="hint" id="lettersNote" style="margin-top:0;"></div>
+          <div class="letters-grid" id="lettersGrid"></div>
+        </div>
       </div>
     </section>
 
@@ -346,6 +364,7 @@
         <div class="res-title" id="resTitle">أحسنت!</div>
         <div class="stars" id="resStars"></div>
         <div class="score-big" id="resScore">النقاط: 0</div>
+        <div class="res-best" id="resBest"></div>
       </div>
       <div id="soloResults">
         <div class="review" id="review"></div>
@@ -363,6 +382,7 @@
         <div class="res-actions">
           <button class="btn" id="newRoundBtn" style="display:none;">جولة جديدة 🔁</button>
           <div class="wait-note" id="waitHostNote" style="display:none;">في انتظار المضيف للجولة الجديدة…</div>
+          <button class="btn yellow small" id="claimHostBtn2" style="display:none;">المضيف طلع؟ استلم دوره 👑</button>
           <button class="btn coral" id="leaveRoomBtn2">اخرج من اللعبة 👋</button>
         </div>
       </div>
@@ -397,7 +417,7 @@
   var S = {
     name:"",animal:"",letter:"",idx:0,answers:[],scores:[],
     timeLeft:30,tid:null,locked:false,sound:true,voice:true,mode:"solo",
-    perCat:30,isHost:false,roomCode:"",playerId:"",
+    soloSec:30,claimT:null,perCat:30,isHost:false,roomCode:"",playerId:"",
     startedAt:0,clockOffset:0,mpRound:-1,mpCurIdx:-1,mpInterval:null,mpRunToken:0,mpLastCount:null,players:[]
   };
 
@@ -409,8 +429,8 @@
   function pickLetter(){ return rand(LETTERS.filter(function(l){ return l!==S.letter; })); }
   // تخزين آمن (قد يكون ممنوعاً في التصفح الخاص): store(kind,key) للقراءة و store(kind,key,val) للكتابة
   function store(kind,key,val){ try{ var b=window[kind+"Storage"]; if(val===undefined) return b.getItem(key); b.setItem(key,val); }catch(e){} return null; }
-  function savePlayer(){ store("local","huroof_player_v1",JSON.stringify({name:S.name,animal:S.animal,sound:S.sound,voice:S.voice})); }
-  function loadPlayer(){ var p=null; try{ p=JSON.parse(store("local","huroof_player_v1")||"null"); }catch(e){} if(!p) return; S.name=String(p.name||"").slice(0,14); S.animal=ANIMALS.indexOf(p.animal)>-1?p.animal:""; S.sound=p.sound!==false; S.voice=p.voice!==false; }
+  function savePlayer(){ store("local","huroof_player_v1",JSON.stringify({name:S.name,animal:S.animal,sound:S.sound,voice:S.voice,sec:S.soloSec})); }
+  function loadPlayer(){ var p=null; try{ p=JSON.parse(store("local","huroof_player_v1")||"null"); }catch(e){} if(!p) return; S.name=String(p.name||"").slice(0,14); S.animal=ANIMALS.indexOf(p.animal)>-1?p.animal:""; S.sound=p.sound!==false; S.voice=p.voice!==false; S.soloSec=p.sec===60?60:30; }
   function refreshAudioBtns(){ $("soundBtn").textContent=S.sound?"🔊":"🔇"; $("soundBtn").classList.toggle("off",!S.sound); $("voiceBtn").classList.toggle("off",!S.voice); }
   function escapeHtml(s){ return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 
@@ -506,10 +526,17 @@
   function buildDotsAt(idx){ var d=$("dots"); d.innerHTML=""; for(var i=0;i<CATS.length;i++){ var s=document.createElement("div"); s.className="dot"+(i<idx?" done":(i===idx?" cur":"")); d.appendChild(s); } }
   function setCategoryUI(i){ var cat=CATS[i]; $("catEmoji").textContent=cat.emoji; $("catName").textContent=cat.name; $("catLetter").textContent=S.letter; buildDotsAt(i); }
 
-  function startSolo(){ S.mode="solo"; S.letter=pickLetter(); S.idx=0; S.answers=[]; S.scores=[]; ac(); $("revealMascot").textContent=S.animal; $("revealLetter").textContent=S.letter; $("revealBubble").textContent=rand(CHEERS); show("screen-reveal"); snd("count"); setTimeout(function(){ snd("go"); },150); speak("حرف "+letterName(S.letter)); }
-  function beginCategorySolo(){ S.locked=false; $("playLetter").textContent=S.letter; $("playAnimal").textContent=S.animal; $("playName").textContent=S.name; setCategoryUI(S.idx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; $("mpNote").style.display="none"; $("playActions").style.display="block"; show("screen-play"); S.timeLeft=30; updateTimerUI(30,30); setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); clearInterval(S.tid); S.tid=setInterval(function(){ S.timeLeft--; updateTimerUI(S.timeLeft,30); if(S.timeLeft<=10&&S.timeLeft>0) snd(S.timeLeft<=3?"tickHot":"tick"); if(S.timeLeft<=0){ clearInterval(S.tid); snd("timeup"); endCategorySolo(true); } },1000); }
+  // أفضل عدد نجوم لكل حرف (على هذا الجهاز)
+  var BEST_KEY="huroof_letters_v1";
+  function bestGet(){ var b=null; try{ b=JSON.parse(store("local",BEST_KEY)||"{}"); }catch(e){} return b||{}; }
+  function bestSave(stars){ var b=bestGet(),old=Number(b[S.letter])||0; $("resBest").textContent=""; if(stars<=old) return; b[S.letter]=stars; store("local",BEST_KEY,JSON.stringify(b)); $("resBest").textContent=stars>=CATS.length?"حرف "+S.letter+" صار ذهبي 🏅":"أفضل نتيجة لك في حرف "+S.letter+" 📈"; }
+  function renderLetters(){ var b=bestGet(),gold=0,box=$("lettersGrid"); box.innerHTML=""; LETTERS.forEach(function(l){ var n=Number(b[l])||0,full=n>=CATS.length; if(full) gold++; var el=document.createElement("button"); el.type="button"; el.className="lt"+(full?" full":"")+(l===S.letter?" on":""); el.innerHTML=l+"<small>"+(n?n+" ⭐":"جديد")+"</small>"; el.setAttribute("aria-label","حرف "+letterName(l)+(n?"، "+n+" من 6 نجوم":"")); el.onclick=function(){ setLetter(l); toggleLetters(false); snd("pick"); speak("حرف "+letterName(l)); }; box.appendChild(el); }); $("lettersNote").textContent="الحروف الذهبية: "+gold+" من "+LETTERS.length; }
+  function toggleLetters(open){ if(open) renderLetters(); $("letters").classList.toggle("open",open); $("lettersBtn").setAttribute("aria-expanded",String(open)); }
+  function setLetter(l){ S.letter=l; $("revealLetter").textContent=l; }
+  function startSolo(){ S.mode="solo"; setLetter(pickLetter()); toggleLetters(false); S.idx=0; S.answers=[]; S.scores=[]; ac(); $("revealMascot").textContent=S.animal; $("revealBubble").textContent=rand(CHEERS); show("screen-reveal"); snd("count"); setTimeout(function(){ snd("go"); },150); speak("حرف "+letterName(S.letter)); }
+  function beginCategorySolo(){ S.locked=false; $("playLetter").textContent=S.letter; $("playAnimal").textContent=S.animal; $("playName").textContent=S.name; setCategoryUI(S.idx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; $("mpNote").style.display="none"; $("playActions").style.display="block"; show("screen-play"); S.timeLeft=S.soloSec; updateTimerUI(S.soloSec,S.soloSec); setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); clearInterval(S.tid); S.tid=setInterval(function(){ S.timeLeft--; updateTimerUI(S.timeLeft,S.soloSec); if(S.timeLeft<=10&&S.timeLeft>0) snd(S.timeLeft<=3?"tickHot":"tick"); if(S.timeLeft<=0){ clearInterval(S.tid); snd("timeup"); endCategorySolo(true); } },1000); }
   function endCategorySolo(timedOut){ if(S.locked) return; S.locked=true; clearInterval(S.tid); var ans=$("answer").value.trim(); var ok=matches(ans,S.letter,CATS[S.idx].key); S.answers[S.idx]=ans; S.scores[S.idx]=ok?10:0; var last=(S.idx>=CATS.length-1); var em,msg; if(ok){ em="⭐"; msg="أحسنت! +١٠"; snd("good"); speak(rand(VOICE_GOOD)); } else if(!ans){ em=timedOut?"⏰":"➡️"; msg=timedOut?"انتهى الوقت":"نكمل اللي بعدها"; } else { em="🙂"; msg="محاولة حلوة"; } showSplash(em,msg,function(){ if(last){ showResultsSolo(); } else { S.idx++; snd("swoosh"); beginCategorySolo(); } }); }
-  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; renderReview("review"); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
+  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; renderReview("review"); bestSave(stars); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
   function renderReview(boxId){ var rv=$(boxId); rv.innerHTML=""; CATS.forEach(function(cat,i){ var ans=S.answers[i]||"",ok=matches(ans,S.letter,cat.key),ex=ok?"":exampleFor(cat.key,S.letter); var row=document.createElement("div"); row.className="rev-row"; row.innerHTML='<div class="ce">'+cat.emoji+'</div><div class="rc"><div class="ct">'+cat.name+'</div><div class="ans">'+escapeHtml(ans||"—")+'</div>'+(ex?'<div class="ex">مثال: '+escapeHtml(ex)+'</div>':'')+'</div><div class="mark">'+(ok?"✅":"⬜")+'</div>'; rv.appendChild(row); }); }
   function renderStars(stars){ var st=$("resStars"); st.innerHTML=""; for(var j=0;j<6;j++){ var sp=document.createElement("span"); sp.className="star"+(j<stars?"":" off"); sp.textContent="⭐"; sp.style.animationDelay=(j*0.08)+"s"; st.appendChild(sp); } }
   function showSplash(em,msg,done){ var sp=$("splash"); $("splashEm").textContent=em; $("splashMsg").textContent=msg; sp.classList.add("show"); setTimeout(function(){ sp.classList.remove("show"); done&&done(); },850); }
@@ -561,8 +588,13 @@
     }).catch(function(){ $("lobbyError").textContent="صار خطأ أثناء الدخول، حاول مرة ثانية."; });
   }
   function enterRoomUI(){ $("lobbyChoose").style.display="none"; $("lobbyRoom").style.display="block"; $("roomCodeBig").textContent=S.roomCode; refreshHostUI(); $("roomError").textContent=""; }
-  function refreshHostUI(){ var h=S.isHost; [["hostControls",h],["joinWaitNote",!h],["newRoundBtn",h],["waitHostNote",!h]].forEach(function(x){ $(x[0]).style.display=x[1]?"block":"none"; }); if(h) markPerCat(); }
-  function markPerCat(){ $("timeSeg").querySelectorAll("button").forEach(function(b){ b.classList.toggle("on",parseInt(b.dataset.sec,10)===S.perCat); }); }
+  function refreshHostUI(){ var h=S.isHost; [["hostControls",h],["joinWaitNote",!h],["newRoundBtn",h],["waitHostNote",!h]].forEach(function(x){ $(x[0]).style.display=x[1]?"block":"none"; }); if(h) markSeg("timeSeg",S.perCat); watchHost(); }
+  function markSeg(id,sec){ $(id).querySelectorAll("button").forEach(function(b){ b.classList.toggle("on",parseInt(b.dataset.sec,10)===sec); }); }
+  function bindSeg(id,onPick){ $(id).querySelectorAll("button").forEach(function(b){ b.addEventListener("click",function(){ var sec=parseInt(b.dataset.sec,10); onPick(sec); markSeg(id,sec); snd("pick"); }); }); }
+  // المضيف قد يغلق التطبيق فجأة: بعد ٤٥ ثانية انتظار يظهر لغيره زر استلام الدور
+  function showClaim(on){ $("claimHostBtn").style.display=on?"block":"none"; $("claimHostBtn2").style.display=on?"block":"none"; }
+  function watchHost(){ clearTimeout(S.claimT); showClaim(false); if(S.isHost||!fb.roomRef) return; S.claimT=setTimeout(function(){ if(!S.isHost && fb.roomRef && (isActive("screen-lobby")||isActive("screen-results"))) showClaim(true); },45000); }
+  function claimHost(){ if(!fb.roomRef) return; showClaim(false); fb.roomRef.update({host:playerId()}).catch(function(){ $("roomError").textContent="ما قدرنا نغيّر المضيف، حاول مرة ثانية."; watchHost(); }); }
 
   function onPlayersSnap(snap){ var arr=[]; snap.forEach(function(d){ var v=d.data(); v._id=d.id; arr.push(v); }); var prev=S.players.length; S.players=arr; if(S.isHost && isActive("screen-lobby") && arr.length>prev && prev>0){ snd("join"); } if(isActive("screen-lobby")) renderPlayersList(); if(isActive("screen-results") && S.mode==="mp") renderMpLeaderboard(); }
   function renderPlayersList(){ var box=$("playersList"); var arr=S.players; $("playersCount").textContent="("+arr.length+")"; var h=""; arr.forEach(function(p){ var me=p._id===playerId(); h+='<div class="lb-row'+(me?" me":"")+'"><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div></div>'; }); box.innerHTML=h||'<div class="hint">في انتظار اللاعبين…</div>'; if(S.isHost){ $("startChallengeBtn").disabled=arr.length<1; } }
@@ -592,12 +624,12 @@
   function showCountIn(n){ if(!isActive("screen-countin")) show("screen-countin"); if(S.mpLastCount!==n){ S.mpLastCount=n; var el=$("countNum"); el.textContent=n; el.style.animation="none"; void el.offsetWidth; el.style.animation=""; snd("count"); speak(String(n)); } }
   function onMpCategoryChange(newIdx){ if(S.mpCurIdx>=0){ var prev=(S.answers[S.mpCurIdx]||"").trim(); if(matches(prev,S.letter,CATS[S.mpCurIdx].key)){ snd("star"); floatChip("+10 ⭐"); } } if(newIdx===0){ snd("go"); speak("حرف "+letterName(S.letter)); } S.mpCurIdx=newIdx; setCategoryUI(newIdx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; if(newIdx>0) snd("swoosh"); setTimeout(function(){ try{ inp.focus(); }catch(e){} },50); }
   function finalizeMP(){ var total=0,stars=0; for(var i=0;i<CATS.length;i++){ if(matches((S.answers[i]||""),S.letter,CATS[i].key)){ total+=10; stars++; } } if(fb.roomRef){ fb.roomRef.collection("players").doc(playerId()).update({score:total,stars:stars,done:true}).catch(function(){}); } showResultsMP(total,stars); }
-  function showResultsMP(total,stars){ $("soloResults").style.display="none"; $("mpResults").style.display="block"; $("resMascot").textContent=S.animal; $("resTitle").textContent="خلصت! 🏁"; renderStars(stars); $("resScore").textContent="نقاطك: "+total+" من 60"; show("screen-results"); snd("win"); confettiBurst(); renderReview("mpReview"); renderMpLeaderboard(); refreshHostUI(); }
+  function showResultsMP(total,stars){ $("soloResults").style.display="none"; $("mpResults").style.display="block"; $("resMascot").textContent=S.animal; $("resTitle").textContent="خلصت! 🏁"; renderStars(stars); bestSave(stars); $("resScore").textContent="نقاطك: "+total+" من 60"; show("screen-results"); snd("win"); confettiBurst(); renderReview("mpReview"); renderMpLeaderboard(); refreshHostUI(); }
   function renderMpLeaderboard(){ var arr=S.players.slice().sort(function(a,b){ return (b.score||0)-(a.score||0) || (b.stars||0)-(a.stars||0); }); var allDone=arr.length>0 && arr.every(function(p){ return p.done; }); var medals=["🥇","🥈","🥉"]; var h=""; arr.forEach(function(p,i){ var me=p._id===playerId(); var rankDisp=(p.done&&i<3)?medals[i]:(i+1); var stat=p.done?((Number(p.stars)||0)+" ⭐"):"يلعب…"; h+='<div class="lb-row'+(me?" me":"")+(allDone&&i===0?" win":"")+'"><div class="rank">'+rankDisp+'</div><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div><div style="text-align:left;"><div class="sc">'+(Number(p.score)||0)+'</div><div class="stat">'+stat+'</div></div></div>'; }); $("mpLeaderboard").innerHTML=h||'<div class="hint">في انتظار النتائج…</div>'; if(allDone&&S.isHost){ var top=arr[0]; if(top && !$("mpLeaderboard").dataset.announced){ $("mpLeaderboard").dataset.announced="1"; speak("الفائز "+top.name); } } }
   function newRound(){ if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; startChallenge(); }
   // أقدم لاعب باقٍ في الغرفة يستلم دور المضيف
   function nextHost(){ function t(p){ return p.joinedAt&&p.joinedAt.toMillis?p.joinedAt.toMillis():Infinity; } var o=S.players.filter(function(p){ return p._id!==playerId(); }).sort(function(a,b){ return t(a)<t(b)?-1:(t(a)>t(b)?1:0); }); return o.length?o[0]._id:""; }
-  function leaveRoom(){ try{ if(fb.roomRef){ var heir=S.isHost && nextHost(); if(heir) fb.roomRef.update({host:heir}).catch(function(){}); fb.roomRef.collection("players").doc(playerId()).delete().catch(function(){}); } }catch(e){} detachRoomListeners(); fb.roomRef=null; S.roomCode=""; S.players=[]; store("session","huroof_room",""); S.isHost=false; S.mpRound=-1; S.mode="solo"; clearInterval(S.mpInterval); if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; show("screen-start"); renderMiniLB(); }
+  function leaveRoom(){ try{ if(fb.roomRef){ var heir=S.isHost && nextHost(); if(heir) fb.roomRef.update({host:heir}).catch(function(){}); fb.roomRef.collection("players").doc(playerId()).delete().catch(function(){}); } }catch(e){} detachRoomListeners(); fb.roomRef=null; S.roomCode=""; S.players=[]; store("session","huroof_room",""); S.isHost=false; S.mpRound=-1; S.mode="solo"; watchHost(); clearInterval(S.mpInterval); if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; show("screen-start"); renderMiniLB(); }
 
   function floatChip(text){ var c=document.createElement("div"); c.className="chip"; c.textContent=text; document.body.appendChild(c); setTimeout(function(){ if(c.parentNode) c.parentNode.removeChild(c); },1000); }
   function confettiBurst(){ if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; var cv=$("confetti"),ctx=cv.getContext("2d"); var W=cv.width=window.innerWidth,H=cv.height=window.innerHeight; cv.style.display="block"; var cols=["#19B36B","#FFC83D","#FF6B6B","#3DA5FF","#9B5DE5"]; var P=[]; for(var i=0;i<140;i++){ P.push({x:W/2+(Math.random()-.5)*120,y:H*0.32,vx:(Math.random()-.5)*9,vy:Math.random()*-12-4,s:Math.random()*8+5,c:cols[i%cols.length],r:Math.random()*6,vr:(Math.random()-.5)*0.4}); } var t0=Date.now(); function frame(){ var el=Date.now()-t0; ctx.clearRect(0,0,W,H); for(var i=0;i<P.length;i++){ var p=P[i]; p.vy+=0.45; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.globalAlpha=Math.max(0,1-el/2600); ctx.fillStyle=p.c; ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6); ctx.restore(); } if(el<2600){ requestAnimationFrame(frame); } else { ctx.clearRect(0,0,W,H); cv.style.display="none"; } } requestAnimationFrame(frame); }
@@ -631,7 +663,10 @@
     $("leaveRoomBtn2").addEventListener("click",leaveRoom);
     $("startChallengeBtn").addEventListener("click",startChallenge);
     $("newRoundBtn").addEventListener("click",newRound);
-    var seg=$("timeSeg"); seg.querySelectorAll("button").forEach(function(b){ b.addEventListener("click",function(){ S.perCat=parseInt(b.dataset.sec,10); markPerCat(); snd("pick"); }); });
+    bindSeg("timeSeg",function(sec){ S.perCat=sec; });
+    bindSeg("soloTimeSeg",function(sec){ S.soloSec=sec; savePlayer(); }); markSeg("soloTimeSeg",S.soloSec);
+    $("lettersBtn").addEventListener("click",function(){ toggleLetters(!$("letters").classList.contains("open")); });
+    $("claimHostBtn").addEventListener("click",claimHost); $("claimHostBtn2").addEventListener("click",claimHost);
     $("soundBtn").addEventListener("click",function(){ S.sound=!S.sound; refreshAudioBtns(); savePlayer(); if(S.sound) snd("pick"); });
     $("voiceBtn").addEventListener("click",function(){ S.voice=!S.voice; refreshAudioBtns(); savePlayer(); if(S.voice&&S.sound) speak("يلا نلعب"); });
     $("helpBtn").addEventListener("click",function(){ $("rulesBody").classList.toggle("open"); });
