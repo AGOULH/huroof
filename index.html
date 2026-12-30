@@ -245,7 +245,7 @@
         <button class="btn purple" id="mpBtn" disabled>تحدي الأصدقاء 👥</button>
       </div>
       <div class="lb-mini" id="lbMini"></div>
-      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ٨</div>
+      <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--muted);opacity:.7;">الإصدار ٩</div>
     </section>
 
     <!-- LOBBY -->
@@ -359,6 +359,7 @@
           <div class="label">🏆 النتائج</div>
           <div id="mpLeaderboard"></div>
         </div>
+        <div class="review" id="mpReview"></div>
         <div class="res-actions">
           <button class="btn" id="newRoundBtn" style="display:none;">جولة جديدة 🔁</button>
           <div class="wait-note" id="waitHostNote" style="display:none;">في انتظار المضيف للجولة الجديدة…</div>
@@ -371,8 +372,6 @@
   <div class="splash" id="splash"><div class="box"><div class="em" id="splashEm">⭐</div><div class="msg" id="splashMsg">أحسنت!</div></div></div>
   <canvas id="confetti"></canvas>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
   "use strict";
@@ -399,7 +398,7 @@
     name:"",animal:"",letter:"",idx:0,answers:[],scores:[],
     timeLeft:30,tid:null,locked:false,sound:true,voice:true,mode:"solo",
     perCat:30,isHost:false,roomCode:"",playerId:"",
-    startedAt:0,mpRound:-1,mpCurIdx:-1,mpInterval:null,mpRunToken:0,mpLastCount:null,players:[]
+    startedAt:0,clockOffset:0,mpRound:-1,mpCurIdx:-1,mpInterval:null,mpRunToken:0,mpLastCount:null,players:[]
   };
 
   var updateReady=false; // نسخة جديدة جاهزة: تُطبَّق في الشاشة الرئيسية حتى لا تنقطع الجولة
@@ -408,6 +407,11 @@
   function isActive(id){ return $(id).classList.contains("active"); }
   function rand(a){ return a[Math.floor(Math.random()*a.length)]; }
   function pickLetter(){ return rand(LETTERS.filter(function(l){ return l!==S.letter; })); }
+  // تخزين آمن (قد يكون ممنوعاً في التصفح الخاص): store(kind,key) للقراءة و store(kind,key,val) للكتابة
+  function store(kind,key,val){ try{ var b=window[kind+"Storage"]; if(val===undefined) return b.getItem(key); b.setItem(key,val); }catch(e){} return null; }
+  function savePlayer(){ store("local","huroof_player_v1",JSON.stringify({name:S.name,animal:S.animal,sound:S.sound,voice:S.voice})); }
+  function loadPlayer(){ var p=null; try{ p=JSON.parse(store("local","huroof_player_v1")||"null"); }catch(e){} if(!p) return; S.name=String(p.name||"").slice(0,14); S.animal=ANIMALS.indexOf(p.animal)>-1?p.animal:""; S.sound=p.sound!==false; S.voice=p.voice!==false; }
+  function refreshAudioBtns(){ $("soundBtn").textContent=S.sound?"🔊":"🔇"; $("soundBtn").classList.toggle("off",!S.sound); $("voiceBtn").classList.toggle("off",!S.voice); }
   function escapeHtml(s){ return String(s||"").replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 
   function stripTashkeel(s){ return (s||"").replace(/[\u064B-\u065F\u0670\u0640]/g,""); }
@@ -489,8 +493,8 @@
   function loadVoices(){ try{ if(!("speechSynthesis" in window)) return; var vs=window.speechSynthesis.getVoices()||[]; if(vs.length) arVoice=pickArVoice(vs); }catch(e){} }
   function speak(text){ if(!S.sound||!S.voice) return; try{ if(!("speechSynthesis" in window)) return; if(!arVoice) loadVoices(); var u=new SpeechSynthesisUtterance(text); u.lang=(arVoice&&arVoice.lang)||"ar-SA"; u.rate=0.85; u.pitch=1.05; u.volume=1; if(arVoice) u.voice=arVoice; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); }catch(e){} }
 
-  function buildAnimals(){ var box=$("animals"); box.innerHTML=""; ANIMALS.forEach(function(em){ var b=document.createElement("button"); b.className="animal"; b.type="button"; b.textContent=em; b.setAttribute("aria-label","شخصية"); b.onclick=function(){ S.animal=em; var n=box.querySelectorAll(".animal"); for(var i=0;i<n.length;i++) n[i].classList.remove("sel"); b.classList.add("sel"); snd("pick"); refreshStart(); }; box.appendChild(b); }); }
-  function refreshStart(){ var ok=S.name.trim().length>0 && !!S.animal; $("soloBtn").disabled=!ok; $("mpBtn").disabled=!ok; $("startHint").style.display=ok?"none":"block"; }
+  function buildAnimals(){ var box=$("animals"); box.innerHTML=""; ANIMALS.forEach(function(em){ var b=document.createElement("button"); b.className="animal"+(em===S.animal?" sel":""); b.type="button"; b.textContent=em; b.setAttribute("aria-label","شخصية"); b.onclick=function(){ S.animal=em; var n=box.querySelectorAll(".animal"); for(var i=0;i<n.length;i++) n[i].classList.remove("sel"); b.classList.add("sel"); snd("pick"); refreshStart(); }; box.appendChild(b); }); }
+  function refreshStart(){ var ok=S.name.trim().length>0 && !!S.animal; $("soloBtn").disabled=!ok; $("mpBtn").disabled=!ok; $("startHint").style.display=ok?"none":"block"; savePlayer(); }
 
   var LB_KEY="huroof_scores_v1";
   function lbGet(){ try{ return JSON.parse(localStorage.getItem(LB_KEY)||"[]"); }catch(e){ return []; } }
@@ -505,7 +509,8 @@
   function startSolo(){ S.mode="solo"; S.letter=pickLetter(); S.idx=0; S.answers=[]; S.scores=[]; ac(); $("revealMascot").textContent=S.animal; $("revealLetter").textContent=S.letter; $("revealBubble").textContent=rand(CHEERS); show("screen-reveal"); snd("count"); setTimeout(function(){ snd("go"); },150); speak("حرف "+letterName(S.letter)); }
   function beginCategorySolo(){ S.locked=false; $("playLetter").textContent=S.letter; $("playAnimal").textContent=S.animal; $("playName").textContent=S.name; setCategoryUI(S.idx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; $("mpNote").style.display="none"; $("playActions").style.display="block"; show("screen-play"); S.timeLeft=30; updateTimerUI(30,30); setTimeout(function(){ try{ inp.focus(); }catch(e){} },60); clearInterval(S.tid); S.tid=setInterval(function(){ S.timeLeft--; updateTimerUI(S.timeLeft,30); if(S.timeLeft<=10&&S.timeLeft>0) snd(S.timeLeft<=3?"tickHot":"tick"); if(S.timeLeft<=0){ clearInterval(S.tid); snd("timeup"); endCategorySolo(true); } },1000); }
   function endCategorySolo(timedOut){ if(S.locked) return; S.locked=true; clearInterval(S.tid); var ans=$("answer").value.trim(); var ok=matches(ans,S.letter,CATS[S.idx].key); S.answers[S.idx]=ans; S.scores[S.idx]=ok?10:0; var last=(S.idx>=CATS.length-1); var em,msg; if(ok){ em="⭐"; msg="أحسنت! +١٠"; snd("good"); speak(rand(VOICE_GOOD)); } else if(!ans){ em=timedOut?"⏰":"➡️"; msg=timedOut?"انتهى الوقت":"نكمل اللي بعدها"; } else { em="🙂"; msg="محاولة حلوة"; } showSplash(em,msg,function(){ if(last){ showResultsSolo(); } else { S.idx++; snd("swoosh"); beginCategorySolo(); } }); }
-  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; var rv=$("review"); rv.innerHTML=""; CATS.forEach(function(cat,i){ var ans=S.answers[i]||"—",ok=!!S.scores[i]; var ex=ok?"":exampleFor(cat.key,S.letter); var row=document.createElement("div"); row.className="rev-row"; row.innerHTML='<div class="ce">'+cat.emoji+'</div><div class="rc"><div class="ct">'+cat.name+'</div><div class="ans">'+escapeHtml(ans)+'</div>'+(ex?'<div class="ex">مثال: '+escapeHtml(ex)+'</div>':'')+'</div><div class="mark">'+(ok?"✅":"⬜")+'</div>'; rv.appendChild(row); }); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
+  function showResultsSolo(){ clearInterval(S.tid); var total=0,stars=0; for(var i=0;i<CATS.length;i++){ total+=(S.scores[i]||0); if(S.scores[i]) stars++; } $("soloResults").style.display="block"; $("mpResults").style.display="none"; $("resMascot").textContent=S.animal; var title=stars>=6?"بطل خارق! 🎉":(stars>=4?"ممتاز جداً!":(stars>=2?"أحسنت!":"محاولة حلوة!")); $("resTitle").textContent=title; renderStars(stars); $("resScore").textContent="النقاط: "+total+" من 60"; renderReview("review"); lbSave({name:S.name,animal:S.animal,score:total,date:Date.now()}); show("screen-results"); snd("win"); confettiBurst(); if(stars>=4) speak("أحسنت يا "+S.name); }
+  function renderReview(boxId){ var rv=$(boxId); rv.innerHTML=""; CATS.forEach(function(cat,i){ var ans=S.answers[i]||"",ok=matches(ans,S.letter,cat.key),ex=ok?"":exampleFor(cat.key,S.letter); var row=document.createElement("div"); row.className="rev-row"; row.innerHTML='<div class="ce">'+cat.emoji+'</div><div class="rc"><div class="ct">'+cat.name+'</div><div class="ans">'+escapeHtml(ans||"—")+'</div>'+(ex?'<div class="ex">مثال: '+escapeHtml(ex)+'</div>':'')+'</div><div class="mark">'+(ok?"✅":"⬜")+'</div>'; rv.appendChild(row); }); }
   function renderStars(stars){ var st=$("resStars"); st.innerHTML=""; for(var j=0;j<6;j++){ var sp=document.createElement("span"); sp.className="star"+(j<stars?"":" off"); sp.textContent="⭐"; sp.style.animationDelay=(j*0.08)+"s"; st.appendChild(sp); } }
   function showSplash(em,msg,done){ var sp=$("splash"); $("splashEm").textContent=em; $("splashMsg").textContent=msg; sp.classList.add("show"); setTimeout(function(){ sp.classList.remove("show"); done&&done(); },850); }
 
@@ -513,16 +518,21 @@
   var fb={ready:false,db:null,roomRef:null,unsubRoom:null,unsubPlayers:null};
   function fbConfigured(){ return FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey.indexOf("PASTE_")===-1; }
   function initFirebase(){ if(fb.ready) return true; try{ if(typeof firebase==="undefined") return false; if(!fbConfigured()) return false; firebase.initializeApp(FIREBASE_CONFIG); fb.db=firebase.firestore(); fb.ready=true; return true; }catch(e){ return false; } }
-  function playerId(){ if(!S.playerId){ S.playerId="p_"+Math.random().toString(36).slice(2,9); } return S.playerId; }
+  function playerId(){ if(!S.playerId){ S.playerId=store("session","huroof_pid")||("p_"+Math.random().toString(36).slice(2,9)); store("session","huroof_pid",S.playerId); } return S.playerId; }
+  // فرق ساعة الجهاز عن ساعة الخادم، حتى تبدأ الجولة عند الجميع معاً ولو كانت ساعة الجوال غير مضبوطة
+  function now(){ return Date.now()+S.clockOffset; }
+  function syncClock(){ var ref=fb.roomRef.collection("players").doc(playerId()),t0=Date.now(),t1; ref.update({syncAt:firebase.firestore.FieldValue.serverTimestamp()}).then(function(){ t1=Date.now(); return ref.get({source:"server"}); }).then(function(d){ if(t1-t0<4000) S.clockOffset=Math.round(d.data().syncAt.toMillis()-(t0+t1)/2); }).catch(function(){}); }
   function gen4(){ return String(Math.floor(1000+Math.random()*9000)); }
 
+  // مكتبة Firebase تُحمّل عند فتح التحدي فقط، فاللعب الفردي لا ينتظرها
+  var FB_SRC="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  function loadScript(src,done){ var el=document.createElement("script"); el.src=src; el.onload=function(){ done(true); }; el.onerror=function(){ done(false); }; document.head.appendChild(el); }
+  function loadFirebase(done){ if(typeof firebase!=="undefined" && firebase.firestore) return done(true); loadScript(FB_SRC+"app-compat.js",function(ok){ if(!ok) return done(false); loadScript(FB_SRC+"firestore-compat.js",done); }); }
+  function lobbyBusy(busy){ $("createRoomBtn").disabled=busy; $("joinRoomBtn").disabled=busy; }
   function openLobby(){
-    if(typeof firebase==="undefined" || !fbConfigured()){
-      show("screen-lobby"); $("lobbyChoose").style.display="block"; $("lobbyRoom").style.display="none";
-      $("lobbyError").textContent="التحدي يحتاج إنترنت. تأكد من الاتصال وافتح اللعبة من جديد، أو ارجع والعب لحالك.";
-      return;
-    }
-    initFirebase(); show("screen-lobby"); $("lobbyChoose").style.display="block"; $("lobbyRoom").style.display="none"; $("lobbyError").textContent=""; $("joinCodeInput").value="";
+    show("screen-lobby"); $("lobbyChoose").style.display="block"; $("lobbyRoom").style.display="none";
+    $("joinCodeInput").value=store("session","huroof_room")||""; $("lobbyError").textContent="لحظة، نتصل…"; lobbyBusy(true);
+    loadFirebase(function(ok){ ok=ok&&initFirebase(); lobbyBusy(!ok); $("lobbyError").textContent=ok?"":"التحدي يحتاج إنترنت. تأكد من الاتصال، ثم ارجع وافتح التحدي مرة ثانية."; });
   }
   function attachRoomListeners(){ detachRoomListeners(); fb.unsubRoom=fb.roomRef.onSnapshot(onRoomSnap,function(){}); fb.unsubPlayers=fb.roomRef.collection("players").onSnapshot(onPlayersSnap,function(){}); }
   function detachRoomListeners(){ if(fb.unsubRoom){ fb.unsubRoom(); fb.unsubRoom=null; } if(fb.unsubPlayers){ fb.unsubPlayers(); fb.unsubPlayers=null; } }
@@ -535,7 +545,7 @@
       S.isHost=true; S.roomCode=code; fb.roomRef=ref;
       return ref.set({host:playerId(),status:"lobby",round:0,perCat:30,letter:"",startedAt:0,createdAt:firebase.firestore.FieldValue.serverTimestamp()})
         .then(function(){ return ref.collection("players").doc(playerId()).set({name:S.name,animal:S.animal,score:0,stars:0,done:false,joinedAt:firebase.firestore.FieldValue.serverTimestamp()}); })
-        .then(function(){ enterRoomUI(); attachRoomListeners(); });
+        .then(function(){ store("session","huroof_room",S.roomCode); enterRoomUI(); attachRoomListeners(); syncClock(); });
     }).catch(function(){ $("lobbyError").textContent="صار خطأ أثناء إنشاء الغرفة، حاول مرة ثانية."; });
   }
   function joinRoom(){
@@ -547,16 +557,21 @@
       if(!doc.exists){ $("lobbyError").textContent="ما لقينا غرفة بهالرمز 🔍 تأكد من الرقم."; return; }
       var data=doc.data(); S.isHost=(data.host===playerId()); S.roomCode=code; fb.roomRef=ref;
       return ref.collection("players").doc(playerId()).set({name:S.name,animal:S.animal,score:0,stars:0,done:false,joinedAt:firebase.firestore.FieldValue.serverTimestamp()})
-        .then(function(){ enterRoomUI(); attachRoomListeners(); });
+        .then(function(){ store("session","huroof_room",S.roomCode); enterRoomUI(); attachRoomListeners(); syncClock(); });
     }).catch(function(){ $("lobbyError").textContent="صار خطأ أثناء الدخول، حاول مرة ثانية."; });
   }
-  function enterRoomUI(){ $("lobbyChoose").style.display="none"; $("lobbyRoom").style.display="block"; $("roomCodeBig").textContent=S.roomCode; $("hostControls").style.display=S.isHost?"block":"none"; $("joinWaitNote").style.display=S.isHost?"none":"block"; $("roomError").textContent=""; }
+  function enterRoomUI(){ $("lobbyChoose").style.display="none"; $("lobbyRoom").style.display="block"; $("roomCodeBig").textContent=S.roomCode; refreshHostUI(); $("roomError").textContent=""; }
+  function refreshHostUI(){ var h=S.isHost; [["hostControls",h],["joinWaitNote",!h],["newRoundBtn",h],["waitHostNote",!h]].forEach(function(x){ $(x[0]).style.display=x[1]?"block":"none"; }); if(h) markPerCat(); }
+  function markPerCat(){ $("timeSeg").querySelectorAll("button").forEach(function(b){ b.classList.toggle("on",parseInt(b.dataset.sec,10)===S.perCat); }); }
 
   function onPlayersSnap(snap){ var arr=[]; snap.forEach(function(d){ var v=d.data(); v._id=d.id; arr.push(v); }); var prev=S.players.length; S.players=arr; if(S.isHost && isActive("screen-lobby") && arr.length>prev && prev>0){ snd("join"); } if(isActive("screen-lobby")) renderPlayersList(); if(isActive("screen-results") && S.mode==="mp") renderMpLeaderboard(); }
   function renderPlayersList(){ var box=$("playersList"); var arr=S.players; $("playersCount").textContent="("+arr.length+")"; var h=""; arr.forEach(function(p){ var me=p._id===playerId(); h+='<div class="lb-row'+(me?" me":"")+'"><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div></div>'; }); box.innerHTML=h||'<div class="hint">في انتظار اللاعبين…</div>'; if(S.isHost){ $("startChallengeBtn").disabled=arr.length<1; } }
-  function startChallenge(){ if(!fb.roomRef) return; var letter=pickLetter(); fb.roomRef.update({letter:letter,perCat:S.perCat,startedAt:Date.now()+3000,status:"playing",round:firebase.firestore.FieldValue.increment(1)}).catch(function(){ $("roomError").textContent="تعذّر بدء التحدي، حاول مرة ثانية."; }); }
+  function startChallenge(){ if(!fb.roomRef) return; var letter=pickLetter(); fb.roomRef.update({letter:letter,perCat:S.perCat,startedAt:now()+3000,status:"playing",round:firebase.firestore.FieldValue.increment(1)}).catch(function(){ $("roomError").textContent="تعذّر بدء التحدي، حاول مرة ثانية."; }); }
 
   function onRoomSnap(doc){ if(!doc.exists){ return; } var d=doc.data();
+    var host=d.host===playerId(); if(host!==S.isHost){ S.isHost=host; refreshHostUI(); }
+    // دخل بعد انتهاء الجولة: ينتظر الجولة التالية بدل عرض نتيجة صفر
+    if(d.status==="playing" && S.mpRound===-1 && (now()-d.startedAt)/1000>=(d.perCat||60)*CATS.length){ S.mpRound=d.round; fb.roomRef.collection("players").doc(playerId()).update({done:true}).catch(function(){}); return; }
     if(d.status==="lobby"){ if(isActive("screen-play")||isActive("screen-countin")||isActive("screen-results")){ enterRoomUI(); show("screen-lobby"); } return; }
     if(d.status==="playing"){ if(d.round!==S.mpRound){ S.mpRound=d.round; S.letter=d.letter; S.perCat=d.perCat||60; S.startedAt=d.startedAt; runMP(); } }
   }
@@ -568,7 +583,7 @@
     clearInterval(S.mpInterval);
     S.mpInterval=setInterval(function(){
       if(token!==S.mpRunToken){ clearInterval(S.mpInterval); return; }
-      var elapsed=(Date.now()-S.startedAt)/1000; var st=mpCategoryState(elapsed,S.perCat,CATS.length);
+      var elapsed=(now()-S.startedAt)/1000; var st=mpCategoryState(elapsed,S.perCat,CATS.length);
       if(st.phase==="countin"){ showCountIn(st.timeLeft); }
       else if(st.phase==="play"){ if(S.mpCurIdx!==st.index){ onMpCategoryChange(st.index); } if(!isActive("screen-play")) show("screen-play"); updateTimerUI(st.timeLeft,S.perCat); }
       else { clearInterval(S.mpInterval); finalizeMP(); }
@@ -577,16 +592,18 @@
   function showCountIn(n){ if(!isActive("screen-countin")) show("screen-countin"); if(S.mpLastCount!==n){ S.mpLastCount=n; var el=$("countNum"); el.textContent=n; el.style.animation="none"; void el.offsetWidth; el.style.animation=""; snd("count"); speak(String(n)); } }
   function onMpCategoryChange(newIdx){ if(S.mpCurIdx>=0){ var prev=(S.answers[S.mpCurIdx]||"").trim(); if(matches(prev,S.letter,CATS[S.mpCurIdx].key)){ snd("star"); floatChip("+10 ⭐"); } } if(newIdx===0){ snd("go"); speak("حرف "+letterName(S.letter)); } S.mpCurIdx=newIdx; setCategoryUI(newIdx); var inp=$("answer"); inp.value=""; inp.classList.remove("good"); $("live").textContent=""; $("live").className="live no"; if(newIdx>0) snd("swoosh"); setTimeout(function(){ try{ inp.focus(); }catch(e){} },50); }
   function finalizeMP(){ var total=0,stars=0; for(var i=0;i<CATS.length;i++){ if(matches((S.answers[i]||""),S.letter,CATS[i].key)){ total+=10; stars++; } } if(fb.roomRef){ fb.roomRef.collection("players").doc(playerId()).update({score:total,stars:stars,done:true}).catch(function(){}); } showResultsMP(total,stars); }
-  function showResultsMP(total,stars){ $("soloResults").style.display="none"; $("mpResults").style.display="block"; $("resMascot").textContent=S.animal; $("resTitle").textContent="خلصت! 🏁"; renderStars(stars); $("resScore").textContent="نقاطك: "+total+" من 60"; show("screen-results"); snd("win"); confettiBurst(); renderMpLeaderboard(); $("newRoundBtn").style.display=S.isHost?"block":"none"; $("waitHostNote").style.display=S.isHost?"none":"block"; }
+  function showResultsMP(total,stars){ $("soloResults").style.display="none"; $("mpResults").style.display="block"; $("resMascot").textContent=S.animal; $("resTitle").textContent="خلصت! 🏁"; renderStars(stars); $("resScore").textContent="نقاطك: "+total+" من 60"; show("screen-results"); snd("win"); confettiBurst(); renderReview("mpReview"); renderMpLeaderboard(); refreshHostUI(); }
   function renderMpLeaderboard(){ var arr=S.players.slice().sort(function(a,b){ return (b.score||0)-(a.score||0) || (b.stars||0)-(a.stars||0); }); var allDone=arr.length>0 && arr.every(function(p){ return p.done; }); var medals=["🥇","🥈","🥉"]; var h=""; arr.forEach(function(p,i){ var me=p._id===playerId(); var rankDisp=(p.done&&i<3)?medals[i]:(i+1); var stat=p.done?((Number(p.stars)||0)+" ⭐"):"يلعب…"; h+='<div class="lb-row'+(me?" me":"")+(allDone&&i===0?" win":"")+'"><div class="rank">'+rankDisp+'</div><div class="em">'+escapeHtml(String(p.animal||"🙂"))+'</div><div class="nm">'+escapeHtml(p.name)+(me?" (أنت)":"")+'</div><div style="text-align:left;"><div class="sc">'+(Number(p.score)||0)+'</div><div class="stat">'+stat+'</div></div></div>'; }); $("mpLeaderboard").innerHTML=h||'<div class="hint">في انتظار النتائج…</div>'; if(allDone&&S.isHost){ var top=arr[0]; if(top && !$("mpLeaderboard").dataset.announced){ $("mpLeaderboard").dataset.announced="1"; speak("الفائز "+top.name); } } }
   function newRound(){ if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; startChallenge(); }
-  function leaveRoom(){ try{ if(fb.roomRef){ fb.roomRef.collection("players").doc(playerId()).delete().catch(function(){}); } }catch(e){} detachRoomListeners(); fb.roomRef=null; S.roomCode=""; S.isHost=false; S.mpRound=-1; S.mode="solo"; clearInterval(S.mpInterval); if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; show("screen-start"); renderMiniLB(); }
+  // أقدم لاعب باقٍ في الغرفة يستلم دور المضيف
+  function nextHost(){ function t(p){ return p.joinedAt&&p.joinedAt.toMillis?p.joinedAt.toMillis():Infinity; } var o=S.players.filter(function(p){ return p._id!==playerId(); }).sort(function(a,b){ return t(a)<t(b)?-1:(t(a)>t(b)?1:0); }); return o.length?o[0]._id:""; }
+  function leaveRoom(){ try{ if(fb.roomRef){ var heir=S.isHost && nextHost(); if(heir) fb.roomRef.update({host:heir}).catch(function(){}); fb.roomRef.collection("players").doc(playerId()).delete().catch(function(){}); } }catch(e){} detachRoomListeners(); fb.roomRef=null; S.roomCode=""; S.players=[]; store("session","huroof_room",""); S.isHost=false; S.mpRound=-1; S.mode="solo"; clearInterval(S.mpInterval); if($("mpLeaderboard")) delete $("mpLeaderboard").dataset.announced; show("screen-start"); renderMiniLB(); }
 
   function floatChip(text){ var c=document.createElement("div"); c.className="chip"; c.textContent=text; document.body.appendChild(c); setTimeout(function(){ if(c.parentNode) c.parentNode.removeChild(c); },1000); }
   function confettiBurst(){ if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; var cv=$("confetti"),ctx=cv.getContext("2d"); var W=cv.width=window.innerWidth,H=cv.height=window.innerHeight; cv.style.display="block"; var cols=["#19B36B","#FFC83D","#FF6B6B","#3DA5FF","#9B5DE5"]; var P=[]; for(var i=0;i<140;i++){ P.push({x:W/2+(Math.random()-.5)*120,y:H*0.32,vx:(Math.random()-.5)*9,vy:Math.random()*-12-4,s:Math.random()*8+5,c:cols[i%cols.length],r:Math.random()*6,vr:(Math.random()-.5)*0.4}); } var t0=Date.now(); function frame(){ var el=Date.now()-t0; ctx.clearRect(0,0,W,H); for(var i=0;i<P.length;i++){ var p=P[i]; p.vy+=0.45; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.globalAlpha=Math.max(0,1-el/2600); ctx.fillStyle=p.c; ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6); ctx.restore(); } if(el<2600){ requestAnimationFrame(frame); } else { ctx.clearRect(0,0,W,H); cv.style.display="none"; } } requestAnimationFrame(frame); }
 
   function init(){
-    buildAnimals(); renderMiniLB(); loadVoices();
+    loadPlayer(); $("nameInput").value=S.name; refreshAudioBtns(); buildAnimals(); refreshStart(); renderMiniLB(); loadVoices();
     if("speechSynthesis" in window){ try{ window.speechSynthesis.onvoiceschanged=loadVoices; }catch(e){} }
     $("nameInput").addEventListener("input",function(e){ S.name=e.target.value; refreshStart(); });
     $("soloBtn").addEventListener("click",function(){ ac(); startSolo(); });
@@ -614,14 +631,14 @@
     $("leaveRoomBtn2").addEventListener("click",leaveRoom);
     $("startChallengeBtn").addEventListener("click",startChallenge);
     $("newRoundBtn").addEventListener("click",newRound);
-    var seg=$("timeSeg"); seg.querySelectorAll("button").forEach(function(b){ b.addEventListener("click",function(){ seg.querySelectorAll("button").forEach(function(x){x.classList.remove("on");}); b.classList.add("on"); S.perCat=parseInt(b.dataset.sec,10); snd("pick"); }); });
-    $("soundBtn").addEventListener("click",function(){ S.sound=!S.sound; this.textContent=S.sound?"🔊":"🔇"; this.classList.toggle("off",!S.sound); if(S.sound) snd("pick"); });
-    $("voiceBtn").addEventListener("click",function(){ S.voice=!S.voice; this.classList.toggle("off",!S.voice); if(S.voice&&S.sound) speak("يلا نلعب"); });
+    var seg=$("timeSeg"); seg.querySelectorAll("button").forEach(function(b){ b.addEventListener("click",function(){ S.perCat=parseInt(b.dataset.sec,10); markPerCat(); snd("pick"); }); });
+    $("soundBtn").addEventListener("click",function(){ S.sound=!S.sound; refreshAudioBtns(); savePlayer(); if(S.sound) snd("pick"); });
+    $("voiceBtn").addEventListener("click",function(){ S.voice=!S.voice; refreshAudioBtns(); savePlayer(); if(S.voice&&S.sound) speak("يلا نلعب"); });
     $("helpBtn").addEventListener("click",function(){ $("rulesBody").classList.toggle("open"); });
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
   window.__HUROOF__={matches:matches,startsWithLetter:startsWithLetter,isWord:isWord,inList:inList,normWord:normWord,WORD_LISTS:WORD_LISTS,normChar:normChar,mpCategoryState:mpCategoryState,LETTERS:LETTERS,CATS:CATS};
-  if("serviceWorker" in navigator){ window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").then(function(reg){ try{ reg.update(); }catch(e){} setInterval(function(){ try{ reg.update(); }catch(e){} }, 60000); }).catch(function(){}); var hadSW=!!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange",function(){ if(!hadSW){ hadSW=true; return; } if(updateReady) return; updateReady=true; if(isActive("screen-start") && !S.name) window.location.reload(); }); }); }
+  if("serviceWorker" in navigator){ window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").then(function(reg){ try{ reg.update(); }catch(e){} setInterval(function(){ try{ reg.update(); }catch(e){} }, 60000); }).catch(function(){}); var hadSW=!!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange",function(){ if(!hadSW){ hadSW=true; return; } if(updateReady) return; updateReady=true; if(isActive("screen-start") && document.activeElement!==$("nameInput")) window.location.reload(); }); }); }
 })();
 </script>
 </body>

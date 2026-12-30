@@ -1,5 +1,5 @@
 /* لعبة الحروف - Service Worker */
-const CACHE = 'huroof-v8';
+const CACHE = 'huroof-v9';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {

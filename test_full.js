@@ -31,23 +31,26 @@ function boot(opts) {
   const els = {};
   for (const m of html.matchAll(/\bid="([^"]+)"/g)) els[m[1]] = El(m[1]);
   els["screen-start"].classList.add("active");
-  const timers = [], swH = {};
+  const timers = [], swH = {}, ivs = {}, head = El("head");
+  let ivN = 0;
+  const mem = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem(k, v) { m[k] = String(v); } }; };
+  const local = opts.local || mem(), session = opts.session || mem();
   let reloads = 0;
   const win = {
     addEventListener(t, f) { if (t === "load") f(); }, scrollTo() {},
-    matchMedia: () => ({ matches: true }), location: { reload() { reloads++; } }
+    matchMedia: () => ({ matches: true }), location: { reload() { reloads++; } }, localStorage: local, sessionStorage: session
   };
   const ctx = {
-    window: win, console, setInterval: () => 1, clearInterval() {},
+    window: win, console, setInterval: (f) => { ivs[++ivN] = f; return ivN; }, clearInterval: (i) => { delete ivs[i]; },
     setTimeout: (f) => { timers.push(f); return timers.length; },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: local,
     navigator: { serviceWorker: {
       controller: opts.controller || null,
       register: () => Promise.resolve({ update() {} }),
       addEventListener(t, f) { swH[t] = f; }
     } },
     document: {
-      readyState: "complete", body: El("body"), getElementById: (i) => els[i] || null,
+      readyState: "complete", head, body: El("body"), getElementById: (i) => els[i] || null,
       querySelectorAll: () => Object.values(els).filter((e) => e.id.startsWith("screen-")),
       createElement: () => El(""), addEventListener() {}
     }
@@ -55,7 +58,8 @@ function boot(opts) {
   if (opts.firebase) ctx.firebase = opts.firebase;
   vm.runInNewContext(code, ctx);
   return {
-    $: (i) => els[i], H: win.__HUROOF__, sw: swH, reloads: () => reloads,
+    $: (i) => els[i], H: win.__HUROOF__, sw: swH, reloads: () => reloads, head, local, session,
+    tick() { Object.values(ivs).forEach((f) => f()); },
     flush() { while (timers.length) timers.shift()(); },
     active: () => Object.values(els).filter((e) => e.classList.contains("active")).map((e) => e.id).join()
   };
@@ -120,7 +124,10 @@ function login(g) {
 
   console.log("التحدي");
   g = boot(); login(g); g.$("mpBtn").fire("click");
-  ok(!/Firebase/.test(g.$("lobbyError").innerHTML + g.$("lobbyError").textContent), "رسالة انقطاع النت بلا مصطلحات تقنية");
+  ok(!/Firebase/.test(g.$("lobbyError").innerHTML + g.$("lobbyError").textContent), "رسالة الاتصال بلا مصطلحات تقنية");
+  ok(g.head.children.length === 1 && g.$("createRoomBtn").disabled === true, "Firebase يُحمّل عند فتح التحدي");
+  g.head.children[0].onerror(); ok(/إنترنت/.test(g.$("lobbyError").textContent), "رسالة انقطاع النت");
+  ok(!/<script src=/.test(html), "لا سكربتات خارجية تؤخر اللعب الفردي");
   const evil = { name: "<b>x</b>", animal: "<img src=x onerror=alert(1)>", score: "<i>9</i>", stars: "<u>1</u>", done: true };
   let roomCb;
   const pdoc = { set: () => Promise.resolve(), update: () => Promise.resolve(), delete: () => Promise.resolve() };
@@ -137,6 +144,55 @@ function login(g) {
   ok(g.$("playersList").innerHTML.includes("lb-row"), "قائمة اللاعبين تظهر");
   ok(!/<img|<b>/.test(g.$("playersList").innerHTML), "بيانات اللاعبين معقّمة في الغرفة");
   ok(typeof roomCb === "function", "الاستماع للغرفة يعمل");
+
+  console.log("غرفة كاملة بساعة جهاز متأخرة ١٠٠ ثانية");
+  const SKEW = 100000, wait = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
+  async function join(o) {
+    const log = { room: [], me: [] }; let onRoom, onPlayers;
+    const me = {
+      set: () => Promise.resolve(), delete: () => Promise.resolve(),
+      update: (u) => { log.me.push(u); return Promise.resolve(); },
+      get: () => Promise.resolve({ data: () => ({ syncAt: { toMillis: () => Date.now() + SKEW } }) })
+    };
+    const rm = {
+      get: () => Promise.resolve({ exists: true, data: () => ({ host: o.host || "other" }) }),
+      update: (u) => { log.room.push(u); return Promise.resolve(); },
+      onSnapshot: (f) => { onRoom = f; return () => {}; },
+      collection: () => ({ doc: () => me, onSnapshot: (f) => { onPlayers = f; return () => {}; } })
+    };
+    const fs2 = () => ({ collection: () => ({ doc: () => rm }) }); fs2.FieldValue = firestore.FieldValue;
+    const g = boot({ firebase: { initializeApp() {}, firestore: fs2 } }); login(g); g.$("mpBtn").fire("click");
+    g.$("joinCodeInput").value = "1234"; g.$("joinRoomBtn").fire("click"); await wait();
+    const snap = (d) => onRoom({ exists: true, data: () => Object.assign({ host: "other", round: 1, perCat: 30, letter: "ب", status: "playing" }, d) });
+    return { g, log, snap, players: (a) => onPlayers(a.map((p) => ({ id: p.id, data: () => Object.assign({}, p) }))), pid: g.session.getItem("huroof_pid") };
+  }
+  const srv = () => Date.now() + SKEW;
+  let j = await join({});
+  ok(!!j.pid && j.g.session.getItem("huroof_room") === "1234", "هوية اللاعب ورمز الغرفة محفوظان للرجوع");
+  const start = srv() + 3000; j.snap({ startedAt: start }); j.g.tick();
+  ok(j.g.active() === "screen-countin" && j.g.$("countNum").textContent === 3, "العد يبدأ من ٣ رغم فرق الساعة");
+  j.snap({ startedAt: start, host: j.pid }); ok(j.g.$("hostControls").style.display === "block", "استلام دور المضيف");
+  j.snap({ round: 2, startedAt: srv() - 95000 }); j.g.tick();
+  ok(j.g.$("catName").textContent === "حيوان", "الخانة الصحيحة حسب ساعة الخادم");
+  j.g.$("answer").value = "بقرة"; j.g.$("answer").fire("input");
+  j.snap({ round: 3, startedAt: srv() - 200000 }); j.g.tick();
+  ok(j.g.active() === "screen-results" && j.g.$("mpReview").children.length === 6, "مراجعة الإجابات بعد التحدي");
+  j = await join({}); j.snap({ startedAt: srv() - 500000 }); j.g.tick();
+  ok(j.g.active() === "screen-lobby", "الداخل بعد نهاية الجولة ينتظر في الغرفة");
+  j.snap({ round: 2, startedAt: srv() + 3000 }); j.g.tick(); ok(j.g.active() === "screen-countin", "ثم يدخل الجولة التالية");
+  j = await join({}); j.snap({ status: "lobby", round: 0, host: j.pid });
+  const at = (n) => ({ toMillis: () => n });
+  j.players([{ id: j.pid, name: "أ", joinedAt: at(1) }, { id: "late", name: "ب", joinedAt: at(9) }, { id: "early", name: "ج", joinedAt: at(5) }]);
+  j.g.$("startChallengeBtn").fire("click");
+  ok(Math.abs(j.log.room[0].startedAt - srv() - 3000) < 500, "المضيف يبدأ بساعة الخادم");
+  j.g.$("leaveRoomBtn").fire("click");
+  ok(j.log.room.some((u) => u.host === "early"), "خروج المضيف ينقل الدور لأقدم لاعب");
+
+  console.log("تذكّر اللاعب");
+  g = boot(); login(g); g.$("soundBtn").fire("click");
+  let g2 = boot({ local: g.local });
+  ok(g2.$("nameInput").value === "سارة" && g2.$("soloBtn").disabled === false, "الاسم والشخصية محفوظان");
+  ok(g2.$("soundBtn").textContent === "🔇", "إعداد الصوت محفوظ");
 
   console.log("تحديث التطبيق");
   g = boot(); g.sw.controllerchange(); ok(g.reloads() === 0, "أول زيارة: بلا إعادة تحميل");
